@@ -23,10 +23,10 @@ agent-harness-skill is an agent skill: Markdown instructions, templates and two 
 | Evaluation cases | `skills/agent-harness/evals/` | Text regressions with samples and labelled selection queries; actual tool/outcome evidence requires separate agent runs |
 | Harness verifier | `skills/agent-harness/scripts/verify-harness.sh` | Checks the harness of the repository in the working directory in three levels; output as text, GitHub annotations or GitLab sections |
 | Shipped-checkpoint runner | `skills/agent-harness/scripts/run-shipped-checkpoints.sh` | Runs the checkpoints that `.harness/checkpoints.yml` declares, through the automated-assessment runner |
-| Tests | `tests/*.sh` | Execute the two scripts and `Build/hooks/pre-commit` against fixture repositories |
+| Tests | `tests/*.sh` | Execute the two scripts and checkpoints AH-21 and AH-36 against fixture repositories |
 | Package manifests | `plugin.json`, `.claude-plugin/plugin.json`, `composer.json`, `package.json` | Distribution through the Claude Code marketplace, Composer and npm |
 
-`Build/Scripts/check-plugin-version.sh` and `Build/hooks/pre-commit` and `Build/hooks/pre-push` are not called by any workflow or hook configuration in this repository; the hooks that run are those in `.pre-commit-config.yaml`. [CONTRIBUTING.md](../CONTRIBUTING.md#scripts-in-build) describes how to install or run them.
+The local hooks are those in `.pre-commit-config.yaml`; `.envrc` installs them for direnv users.
 
 ## Data flows
 

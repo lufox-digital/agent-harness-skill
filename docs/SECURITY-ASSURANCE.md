@@ -15,7 +15,6 @@ This document states what a user can expect from this repository in terms of sec
 | Harness verifier | `skills/agent-harness/scripts/verify-harness.sh` | On the user's machine or in the user's CI, from the root of the repository it checks; bootstrap copies it to `scripts/verify-harness.sh` |
 | Shipped-checkpoint runner | `skills/agent-harness/scripts/run-shipped-checkpoints.sh` | In the user's CI (job from `templates/harness-checkpoints.yml.tmpl` and its GitLab and Forgejo variants) |
 | Repository checks | `tests/*.sh`, `.pre-commit-config.yaml` | In this repository's CI and on contributors' machines |
-| Unwired scripts | `Build/Scripts/check-plugin-version.sh`, `Build/hooks/*` | Not called by any workflow or hook configuration (see [ARCHITECTURE.md](ARCHITECTURE.md)) |
 
 The skill has no server component, stores no data, and handles no user accounts or credentials of its own.
 
