@@ -503,8 +503,8 @@ check_hooks_autosetup() {
     local found=false
     local via=""
 
-    # Check .envrc for hooksPath
-    if [[ -f ".envrc" ]] && grep -q "hooksPath" ".envrc"; then
+    # Check .envrc for hooksPath or a pre-commit install
+    if [[ -f ".envrc" ]] && grep -qE "hooksPath|pre-commit install" ".envrc"; then
         found=true
         via=".envrc"
     fi
