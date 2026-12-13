@@ -503,8 +503,12 @@ check_hooks_autosetup() {
     local found=false
     local via=""
 
-    # Check .envrc for hooksPath or a pre-commit install
-    if [[ -f ".envrc" ]] && grep -qE "hooksPath|pre-commit install" ".envrc"; then
+    # Check .envrc for hooksPath or a pre-commit install. A commented-out
+    # line installs nothing, so it does not count. The active lines are read
+    # into a variable first: under pipefail, grep -q could end the pipe early.
+    local envrc_active=""
+    [[ -f ".envrc" ]] && envrc_active=$(grep -v '^[[:space:]]*#' ".envrc" || true)
+    if grep -qE "hooksPath|pre-commit install" <<<"$envrc_active"; then
         found=true
         via=".envrc"
     fi
