@@ -82,6 +82,11 @@ echo "AH-21 (git hooks auto-activate):"
 # The alternatives that are not about the plugin keep their verdicts.
 check "nothing configured fails" fail "$(ah21 README.md 'hello')"
 check ".envrc with hooksPath passes" pass "$(ah21 .envrc 'git config core.hooksPath .githooks')"
+check ".envrc running pre-commit install passes" pass "$(ah21 .envrc 'pre-commit install >/dev/null')"
+check "a commented-out pre-commit install in .envrc fails" fail "$(ah21 .envrc '# pre-commit install --install-hooks')"
+check "a commented-out hooksPath in .envrc fails" fail "$(ah21 .envrc '  # git config core.hooksPath .githooks')"
+check "a pre-commit install script in package.json alone fails" fail \
+    "$(ah21 package.json '{"scripts": {"setup-hooks": "pre-commit install"}}')"
 check "package.json prepare script passes" pass "$(ah21 package.json '{"scripts": {"prepare": "husky"}}')"
 check "composer.json post-install-cmd passes" pass \
     "$(ah21 composer.json '{"scripts": {"post-install-cmd": ["git config core.hooksPath .githooks"]}}')"

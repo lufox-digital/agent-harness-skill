@@ -104,6 +104,12 @@ hooks_via() { # hooks_via <name> <composer.json content> [<file> <content> ...] 
 }
 NO_HOOKS="2|  ! No git hooks auto-setup detected (.envrc hooksPath, .husky/, a composer plugin installer, or composer.json post-install-cmd)"
 VIA_PLUGIN="0|  ✓ Git hooks auto-setup via captainhook/hook-installer (composer plugin)"
+check "an .envrc running pre-commit install counts as hook auto-setup" \
+    "0|  ✓ Git hooks auto-setup via .envrc" \
+    "$(hooks_via envrc-pre-commit '{}' .envrc 'pre-commit install >/dev/null')"
+check "a commented-out pre-commit install in .envrc does not count" \
+    "$NO_HOOKS" \
+    "$(hooks_via envrc-comment '{}' .envrc '# pre-commit install --install-hooks')"
 check "an enabled and required hook-installer plugin counts as hook auto-setup" \
     "$VIA_PLUGIN" \
     "$(hooks_via enabled '{"config": {"allow-plugins": {"captainhook/hook-installer": true}}, "require-dev": {"captainhook/hook-installer": "^1.0"}}')"
