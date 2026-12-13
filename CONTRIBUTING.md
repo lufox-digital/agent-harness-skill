@@ -7,21 +7,13 @@ The organisation-wide rules apply: [Contributing to Lufox Projects](https://gith
 
 ## Setup
 
-You need `bash`, `git`, `python3`, [`shellcheck`](https://www.shellcheck.net/), [`yq`](https://github.com/mikefarah/yq) and [`jq`](https://jqlang.org/). Install the hooks once after cloning:
+You need `bash`, `git`, `python3`, [`shellcheck`](https://www.shellcheck.net/), [`yq`](https://github.com/mikefarah/yq) and [`jq`](https://jqlang.org/). Install the hooks once after cloning (with [direnv](https://direnv.net/), `.envrc` does this when you enter the directory):
 
 ```bash
 pre-commit install
 ```
 
-The hooks are listed in `.pre-commit-config.yaml`.
-
-### Scripts in `Build/`
-
-`pre-commit install` does not install the three scripts in `Build/`, and no workflow runs them. Use them as follows, from the repository root:
-
-- `Build/hooks/pre-push` checks that `.claude-plugin/plugin.json`, `composer.json` and `renovate.json` parse as JSON and that `.claude-plugin/plugin.json` and `SKILL.md` state the same version. Install it as the Git pre-push hook with `ln -s "$PWD/Build/hooks/pre-push" "$(git rev-parse --git-path hooks)/pre-push"`. The pre-push slot is free because `.pre-commit-config.yaml` installs only the pre-commit hook.
-- `Build/hooks/pre-commit` checks that the `SKILL.md` body has at most 500 lines, the limit `validate-skill.sh` enforces, and fails when `git diff --cached --check` reports whitespace errors or conflict markers in the staged changes. The pre-commit slot belongs to the pre-commit framework, so run it by hand: `bash Build/hooks/pre-commit`.
-- `Build/Scripts/check-plugin-version.sh v<version>` checks that a release tag matches the version in `.claude-plugin/plugin.json`. Run it before pushing a `v*` tag.
+The hooks are listed in `.pre-commit-config.yaml`. A release tag that differs from the version in `.claude-plugin/plugin.json` is caught by the release workflow, which stops before building or publishing.
 
 ## Tests
 
@@ -33,7 +25,6 @@ From the repository root:
 bash tests/shipped-checkpoints.sh
 bash tests/verify-harness-runs.sh
 bash tests/fast-check-parity-checkpoint.sh
-bash tests/build-pre-commit-hook.sh
 pre-commit run --all-files
 ```
 
@@ -56,8 +47,6 @@ All four run on every pull request to `main`.
 - `tests/verify-harness-runs.sh` asserts that `skills/agent-harness/scripts/verify-harness.sh` prints a complete report in a repository with and without an `origin` remote. It also asserts the verdicts of the hooks check for the `captainhook/hook-installer` plugin, with jq, php or python3 as the only JSON parser and with none; the platform detected from the remote's host and from the CI variables of GitHub, GitHub Enterprise Server, Forgejo and Gitea; the GitLab `include: local` forms; where the shipped-checkpoint check finds the runner, and that a comment naming it does not count; the `.github/PULL_REQUEST_TEMPLATE.md` path on Forgejo/Gitea; and that the composer script check skips built-in composer commands and reports a missing user-defined script.
 - `tests/hook-autosetup-checkpoint.sh` runs the pattern of checkpoint AH-21 from `skills/agent-harness/checkpoints.yaml` with `bash`, as the assessment runner runs a multi-line pattern, and asserts pass or fail for each way of activating the hooks, including the `captainhook/hook-installer` cases of `verify-harness.sh`.
 - `tests/fast-check-parity-checkpoint.sh` runs the pattern of checkpoint AH-36 the same way and asserts its verdict when CI runs a fast-check command with and without a hook config that names one. It covers the Python type checker ty, recognised by its command `ty check`, and asserts that "pretty check", "type check" and "safety check" do not count as that command.
-- `tests/build-pre-commit-hook.sh` runs `Build/hooks/pre-commit` against fixture skills and asserts that it accepts a body of 500 lines, rejects one of 501 lines, accepts this repository's `SKILL.md`, and rejects a staged line with trailing whitespace.
-
 The other checks in `verify-harness.sh` (Level 1 and 2 apart from the CI check and the composer script check, drift, the other hook mechanisms, the PR template on GitHub and GitLab) have no test of their own.
 
 ### Reading a failure
