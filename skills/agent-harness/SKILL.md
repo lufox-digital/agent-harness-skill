@@ -57,17 +57,18 @@ permission decision, not for each routine edit.
 
 **Updating a vendored `verify-harness.sh`:** send a new release only to
 repositories where it fixes a problem measured there; update every other copy
-when the repository is touched anyway. To measure, set `copy` to the vendored
-path and run this from the target root (no output means no pull request):
+when the repository is touched anyway. To measure, load the release in question
+as this skill and run from the target root (no output means no pull request):
 
 ```bash
-copy=scripts/verify-harness.sh   # TYPO3 extensions: Build/Scripts/verify-harness.sh
-diff <(bash "$copy" --format=text) <(${CLAUDE_SKILL_DIR}/scripts/verify-harness.sh --format=text)
+copy=$(git ls-files '*verify-harness.sh')
+if [ -f "$copy" ]; then
+  diff <(bash "$copy" --format=text) <(${CLAUDE_SKILL_DIR}/scripts/verify-harness.sh --format=text)
+else echo "STOP: no single vendored copy"; fi
 ```
 
 Exception: a release that fixes a security defect of the script goes to every
-copy, whatever the comparison prints, because the output does not show such a
-defect.
+copy, because the output does not show such a defect.
 
 ### 3. Audit
 
