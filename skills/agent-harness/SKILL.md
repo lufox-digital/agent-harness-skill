@@ -55,6 +55,21 @@ Populate with repo-specific values and preserve unrelated content. Existing
 authorization to update these files remains valid; ask only for a new scope or
 permission decision, not for each routine edit.
 
+**Updating a vendored `verify-harness.sh`:** send a new release only to
+repositories where it fixes a problem measured there; update every other copy
+when the repository is touched anyway. To measure, load the release in question
+as this skill and run from the target root (no output means no pull request):
+
+```bash
+copy=$(git ls-files '*verify-harness.sh')
+if [ -f "$copy" ]; then
+  diff <(bash "$copy" --format=text) <(${CLAUDE_SKILL_DIR}/scripts/verify-harness.sh --format=text)
+else echo "STOP: no single vendored copy"; fi
+```
+
+Exception: a release that fixes a security defect of the script goes to every
+copy, because the output does not show such a defect.
+
 ### 3. Audit
 
 Report the repo's maturity level (1, 2, or 3) and show what is needed to reach the next level. See `references/maturity-levels.md` for detailed criteria.

@@ -388,7 +388,9 @@ gitlab_ci_files() {
         # shellcheck disable=SC2086  # word splitting and globbing are the point
         for inc_file in $inc_pattern; do
             # `./` keeps a name such as `-i` from reading as an option to
-            # the sed and grep calls that receive it.
+            # the sed and grep calls that receive it. Those calls pass the
+            # program or pattern with -e: as a bare operand it would end
+            # strict POSIX option parsing, and `--` would be read as a file.
             [[ -f "$inc_file" ]] && printf './%s\n' "$inc_file"
         done
     done < <(awk '
@@ -437,7 +439,7 @@ check_shipped_checkpoints() {
     # The process substitution keeps sed's SIGPIPE, when grep -q stops
     # reading early, out of the pipefail status.
     if (( ${#files[@]} > 0 )) \
-        && grep -q "$runner" < <(sed -E 's/(^|[[:space:]])#.*$//' -- "${files[@]}"); then
+        && grep -q "$runner" < <(sed -E -e 's/(^|[[:space:]])#.*$//' -- "${files[@]}"); then
         wired=true
     fi
 
@@ -460,7 +462,7 @@ check_ci_workflow() {
             # Search root file and all include:local files for harness job
             local found_harness=false ci_file
             while IFS= read -r ci_file; do
-                if grep -qE "harness-verify|verify-harness" -- "$ci_file"; then
+                if grep -qE -e "harness-verify|verify-harness" -- "$ci_file"; then
                     found_harness=true
                     break
                 fi
