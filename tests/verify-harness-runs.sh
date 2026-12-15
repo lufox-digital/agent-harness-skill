@@ -388,14 +388,18 @@ check "an include: local file named -i is read, not taken as an option" \
 # grep pattern given as an operand therefore turns a later `--` into a file
 # name, and a repository file of that name is read as CI config. The planted
 # file names the runner and the harness job; neither is wired here.
+# The fixture is complete otherwise, so the exit code depends on the verdict.
 r=$(with_declaration dash-dash-file)
+printf '# Architecture\n' > "$r/docs/ARCHITECTURE.md"
 printf 'stages: [test]\n' > "$r/.gitlab-ci.yml"
 printf 'x:\n  script: bash run-shipped-checkpoints.sh && bash verify-harness.sh\n' > "$r/--"
+out=$(verify_in "$r" PLATFORM=gitlab POSIXLY_CORRECT=1 --); rc=$?
 check "POSIXLY_CORRECT: a file named -- is not read as wiring (sed)" \
-    "$NOT_RUN" "$(verify_in "$r" PLATFORM=gitlab POSIXLY_CORRECT=1 -- | shipped_line)"
+    "1|$NOT_RUN" "$rc|$(shipped_line <<<"$out")"
+out=$(verify_in "$r" PLATFORM=gitlab POSIXLY_CORRECT=1 -- --level=2); rc=$?
 check "POSIXLY_CORRECT: a file named -- is not read as the harness job (grep)" \
-    "  ! CI config exists (.gitlab-ci.yml) but no harness-verify job found" \
-    "$(verify_in "$r" PLATFORM=gitlab POSIXLY_CORRECT=1 -- --level=2 | ci_line)"
+    "2|  ! CI config exists (.gitlab-ci.yml) but no harness-verify job found" \
+    "$rc|$(ci_line <<<"$out")"
 
 # Forgejo and Gitea both read .github/PULL_REQUEST_TEMPLATE.md (#133 comment).
 r=$(mk_plain forgejo-upper-template)
