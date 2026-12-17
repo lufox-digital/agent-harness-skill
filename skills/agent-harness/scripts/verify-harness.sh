@@ -410,6 +410,34 @@ gitlab_ci_files() {
     ' "$GITLAB_CI_FILE" 2>/dev/null | tr -d "'\"" || true)
 }
 
+# Print the workflow directory that Forgejo reads: the first one that exists, and
+# no other (ListWorkflows in Forgejo's modules/actions/workflows.go). With none,
+# print the one to create. Gitea never reads .forgejo/workflows and otherwise
+# has the same order; PLATFORM=forgejo stands for both, so Forgejo's order is used.
+forgejo_workflow_dir() {
+    local dir
+    for dir in .forgejo/workflows .gitea/workflows .github/workflows; do
+        if [[ -d "$dir" ]]; then
+            printf '%s\n' "$dir"
+            return
+        fi
+    done
+    printf '%s\n' ".forgejo/workflows"
+}
+
+# ci_files_match <extended regex> <file> ...
+# Does a line of the files match outside a comment? A comment that names a job
+# or a script does not run it. YAML and the shell both start a comment with `#`
+# at the start of a line or after a blank. The files are read as text, not as
+# YAML; the known limits are in references/enforcement-mechanisms.md, section 2,
+# of the agent-harness skill. The process substitution keeps sed's SIGPIPE, when
+# grep -q stops reading early, out of the pipefail status.
+ci_files_match() {
+    local pattern="$1"
+    shift
+    grep -qE -e "$pattern" < <(sed -E -e 's/(^|[[:space:]])#.*$//' -- "$@")
+}
+
 # A repository may declare, in .harness/checkpoints.yml, the checkpoints that
 # skills ship and that must run against it. The declaration is only worth
 # anything if something executes it: an unread declaration reads as enforcement
@@ -422,24 +450,18 @@ check_shipped_checkpoints() {
     local -a files=()
 
     # The same files check_ci_workflow reads: on GitLab the root config plus
-    # its include: local files, on Forgejo/Gitea both workflow directories.
+    # its include: local files, on Forgejo/Gitea the workflow directory in use.
     if [[ "$PLATFORM" == "$GITLAB" ]]; then
         mapfile -t files < <(gitlab_ci_files)
     else
-        local -a dirs=(".github/workflows")
-        [[ "$PLATFORM" == "$FORGEJO" ]] && dirs=(".forgejo/workflows" ".gitea/workflows")
-        local dir
-        for dir in "${dirs[@]}"; do
-            [[ -d "$dir" ]] || continue
-            mapfile -t -O "${#files[@]}" files < <(find "$dir" -type f | sort)
-        done
+        local dir=".github/workflows"
+        [[ "$PLATFORM" == "$FORGEJO" ]] && dir=$(forgejo_workflow_dir)
+        if [[ -d "$dir" ]]; then
+            mapfile -t files < <(find "$dir" -type f | sort)
+        fi
     fi
-    # A comment that names the runner does not run it. YAML and the shell
-    # both start a comment with `#` at the start of a line or after a blank.
-    # The process substitution keeps sed's SIGPIPE, when grep -q stops
-    # reading early, out of the pipefail status.
-    if (( ${#files[@]} > 0 )) \
-        && grep -q "$runner" < <(sed -E -e 's/(^|[[:space:]])#.*$//' -- "${files[@]}"); then
+    # The count comes first: bash before 4.4 aborts on an empty array here.
+    if (( ${#files[@]} > 0 )) && ci_files_match "$runner" "${files[@]}"; then
         wired=true
     fi
 
@@ -460,14 +482,9 @@ check_ci_workflow() {
     if [[ "$PLATFORM" == "$GITLAB" ]]; then
         if [[ -f "$GITLAB_CI_FILE" ]]; then
             # Search root file and all include:local files for harness job
-            local found_harness=false ci_file
-            while IFS= read -r ci_file; do
-                if grep -qE -e "harness-verify|verify-harness" -- "$ci_file"; then
-                    found_harness=true
-                    break
-                fi
-            done < <(gitlab_ci_files)
-            if [[ "$found_harness" == true ]]; then
+            local -a ci_files=()
+            mapfile -t ci_files < <(gitlab_ci_files)
+            if ci_files_match "harness-verify|verify-harness" "${ci_files[@]}"; then
                 pass 2 "CI harness job found in GitLab CI config"
             else
                 warn 2 "CI config exists (.gitlab-ci.yml) but no harness-verify job found"
@@ -476,10 +493,12 @@ check_ci_workflow() {
             fail 2 "CI harness workflow missing -- create .gitlab-ci.yml with a harness-verify job" ""
         fi
     elif [[ "$PLATFORM" == "$FORGEJO" ]]; then
-        if [[ -f ".forgejo/workflows/harness-verify.yml" || -f ".gitea/workflows/harness-verify.yml" ]]; then
+        local workflow_dir
+        workflow_dir=$(forgejo_workflow_dir)
+        if [[ -f "$workflow_dir/harness-verify.yml" ]]; then
             pass 2 "CI harness workflow exists"
         else
-            fail 2 "CI harness workflow missing -- create .forgejo/workflows/harness-verify.yml" ""
+            fail 2 "CI harness workflow missing -- create ${workflow_dir}/harness-verify.yml" ""
         fi
     else
         if [[ -f ".github/workflows/harness-verify.yml" ]]; then
