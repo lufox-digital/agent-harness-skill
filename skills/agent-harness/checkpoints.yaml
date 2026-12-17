@@ -60,12 +60,32 @@ mechanical:
     severity: warning
     desc: "Architecture documentation exists"
 
-  # Forgejo/Gitea is a first-class platform for this skill (SKILL.md bootstrap
-  # table), so its workflow path belongs in the file list; without it a Forgejo
-  # repo with a working harness-verify workflow was reported as having none.
+  # The rules of check_ci_workflow in scripts/verify-harness.sh, for each
+  # platform, as the checkpoint does not know which one hosts the repository:
+  # GitHub reads .github/workflows. Forgejo reads only the first of
+  # .forgejo/workflows, .gitea/workflows and .github/workflows that git tracks
+  # a file in, or with none tracked, that holds a file (F below; Gitea never
+  # reads .forgejo/workflows, see references/enforcement-mechanisms.md § 2).
+  # GitLab counts a job that names the harness outside a comment. Unlike the
+  # script, this reads .gitlab-ci.yml only, not its include: local files.
   - id: AH-12
     type: command
-    pattern: "cat .github/workflows/harness-verify.yml .forgejo/workflows/harness-verify.yml .gitea/workflows/harness-verify.yml .gitlab-ci.yml 2>/dev/null | grep -qE 'harness-verify|verify-harness'"
+    pattern: |
+      F=""
+      if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        for d in .forgejo/workflows .gitea/workflows .github/workflows; do
+          if [ -n "$(git ls-files -- "$d" 2>/dev/null)" ]; then F="$d"; break; fi
+        done
+      fi
+      if [ -z "$F" ]; then
+        for d in .forgejo/workflows .gitea/workflows .github/workflows; do
+          if [ -n "$(find "$d" -type f 2>/dev/null | head -n 1)" ]; then F="$d"; break; fi
+        done
+      fi
+      [ -f .github/workflows/harness-verify.yml ] ||
+        { [ -n "$F" ] && [ -f "$F/harness-verify.yml" ]; } ||
+        sed -E 's/(^|[[:space:]])#.*$//' .gitlab-ci.yml 2>/dev/null |
+          grep -qE 'harness-verify|verify-harness'
     severity: warning
     desc: "CI harness verification workflow exists (GitHub Actions, Forgejo Actions, or GitLab CI)"
 
@@ -280,12 +300,29 @@ mechanical:
   # trust — the failure #61 measured one level down, where a correct check
   # shipped by a skill was run in one trial of six. Both directions, so that a
   # job without a declaration is caught as well as a declaration without a job.
+  # The files check_shipped_checkpoints in scripts/verify-harness.sh reads,
+  # with F chosen as in AH-12: .github/workflows for GitHub, F for Forgejo and
+  # Gitea, .gitlab-ci.yml for GitLab (without its include: local files). A
+  # runner named in a comment runs nothing and does not count.
   - id: AH-37
     type: script
     requires: .harness/checkpoints.yml
     command: |
-      D=".github/workflows .forgejo/workflows .gitlab-ci.yml"
-      grep -rq 'run-shipped-checkpoints' $D 2>/dev/null
+      F=""
+      if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        for d in .forgejo/workflows .gitea/workflows .github/workflows; do
+          if [ -n "$(git ls-files -- "$d" 2>/dev/null)" ]; then F="$d"; break; fi
+        done
+      fi
+      if [ -z "$F" ]; then
+        for d in .forgejo/workflows .gitea/workflows .github/workflows; do
+          if [ -n "$(find "$d" -type f 2>/dev/null | head -n 1)" ]; then F="$d"; break; fi
+        done
+      fi
+      # shellcheck disable=SC2086  # F may be empty
+      find .gitlab-ci.yml .github/workflows $F -type f 2>/dev/null |
+        while IFS= read -r f; do sed -E 's/(^|[[:space:]])#.*$//' "$f"; done |
+        grep -q 'run-shipped-checkpoints'
     severity: error
     desc: ".harness/checkpoints.yml must be run by a CI job — a declaration nothing executes enforces nothing"
     provenance: regression
