@@ -372,12 +372,12 @@ check "a runner under .gitea/workflows is wiring on Forgejo/Gitea (#132)" \
 # Forgejo reads one workflow directory: the first that exists of
 # .forgejo/workflows, .gitea/workflows and .github/workflows (#140, #141).
 forgejo_jobs() { # forgejo_jobs <name> <dir with both jobs> [dir with another workflow ...] -> dir
-    local d dir
-    d=$(with_declaration "$1")
-    mkdir -p "$d/$2"
-    printf 'jobs:\n  v:\n    steps:\n      - run: bash verify-harness.sh\n' > "$d/$2/harness-verify.yml"
-    printf 'jobs:\n  cp:\n    steps:\n      - run: bash run-shipped-checkpoints.sh\n' > "$d/$2/checkpoints.yml"
+    local name="$1" jobs_dir="$2" d dir
     shift 2
+    d=$(with_declaration "$name")
+    mkdir -p "$d/$jobs_dir"
+    printf 'jobs:\n  v:\n    steps:\n      - run: bash verify-harness.sh\n' > "$d/$jobs_dir/harness-verify.yml"
+    printf 'jobs:\n  cp:\n    steps:\n      - run: bash run-shipped-checkpoints.sh\n' > "$d/$jobs_dir/checkpoints.yml"
     for dir in "$@"; do
         mkdir -p "$d/$dir"
         printf 'jobs:\n  t:\n    steps:\n      - run: make test\n' > "$d/$dir/test.yml"
@@ -386,8 +386,8 @@ forgejo_jobs() { # forgejo_jobs <name> <dir with both jobs> [dir with another wo
 }
 FOUND_FORGEJO="  ✓ CI harness workflow exists"
 forgejo_lines() { # forgejo_lines <dir> -> "<ci line>|<shipped line>"
-    local out
-    out=$(verify_in "$1" PLATFORM=forgejo --)
+    local dir="$1" out
+    out=$(verify_in "$dir" PLATFORM=forgejo --)
     printf '%s|%s\n' "$(ci_line <<<"$out")" "$(shipped_line <<<"$out")"
 }
 check "Forgejo: jobs in .gitea/workflows do not count beside .forgejo/workflows (#140)" \
