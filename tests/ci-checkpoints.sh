@@ -66,8 +66,9 @@ run() {
     local id="$1" d file content
     shift
     d=$(mktemp -d "$WORK/repo.XXXXXX")
-    while [[ $# -ge 2 && "$1" != "--" ]]; do
+    while [[ $# -ge 2 ]]; do
         file="$1"
+        [[ "$file" == "--" ]] && break
         content="$2"
         shift 2
         if [[ "$content" == "@dir" ]]; then
@@ -77,7 +78,8 @@ run() {
         mkdir -p "$(dirname "$d/$file")"
         printf '%s\n' "$content" > "$d/$file"
     done
-    [[ "${1:-}" == "--" ]] && shift
+    local sep="${1:-}"
+    [[ "$sep" == "--" ]] && shift
     if [[ -z "${NOGIT:-}" ]]; then
         git init -q "$d"
         [[ $# -gt 0 ]] && git -C "$d" add -- "$@"
