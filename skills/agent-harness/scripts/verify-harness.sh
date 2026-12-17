@@ -410,14 +410,30 @@ gitlab_ci_files() {
     ' "$GITLAB_CI_FILE" 2>/dev/null | tr -d "'\"" || true)
 }
 
-# Print the workflow directory that Forgejo reads: the first one that exists, and
-# no other (ListWorkflows in Forgejo's modules/actions/workflows.go). With none,
-# print the one to create. Gitea never reads .forgejo/workflows and otherwise
-# has the same order; PLATFORM=forgejo stands for both, so Forgejo's order is used.
+# Print the workflow directory that Forgejo reads, or the one to create when it
+# reads none. Forgejo takes the first of .forgejo/workflows, .gitea/workflows and
+# .github/workflows that exists in the commit, and no other (ListWorkflows in
+# Forgejo's modules/actions/workflows.go). Git keeps no empty directory and no
+# untracked file, so inside a work tree a directory counts when git tracks a
+# file in it, of any name. The index is read, so a staged file counts before
+# the first commit. When git tracks none of them, or git cannot answer (no work
+# tree, an unsafe owner), a directory counts when it holds a file on disk: that
+# is what the next commit would hold. Gitea never reads .forgejo/workflows and
+# otherwise has the same order; PLATFORM=forgejo stands for both, so Forgejo's
+# order is used.
 forgejo_workflow_dir() {
     local dir
-    for dir in .forgejo/workflows .gitea/workflows .github/workflows; do
-        if [[ -d "$dir" ]]; then
+    local -a dirs=(.forgejo/workflows .gitea/workflows .github/workflows)
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        for dir in "${dirs[@]}"; do
+            if [[ -n "$(git ls-files -- "$dir" 2>/dev/null)" ]]; then
+                printf '%s\n' "$dir"
+                return
+            fi
+        done
+    fi
+    for dir in "${dirs[@]}"; do
+        if [[ -n "$(find "$dir" -type f -print 2>/dev/null | head -n 1)" ]]; then
             printf '%s\n' "$dir"
             return
         fi
