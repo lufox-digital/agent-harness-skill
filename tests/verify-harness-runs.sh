@@ -328,6 +328,20 @@ check "a commented include is not followed" \
     "$(verify_in "$(gitlab_with commented "# include: { local: 'ci.yml' }
 stages: [test]")" PLATFORM=gitlab -- --level=2 | ci_line)"
 
+# A comment that names the harness job is no job (#140). The included file holds
+# the only mention, so the case also covers files pulled in with include: local.
+r=$(gitlab_with harness-comment "include: { local: 'jobs.yml' }")
+printf '# Architecture\n' > "$r/docs/ARCHITECTURE.md"
+printf '# harness-verify was removed\ntest:\n  script: make test # later: bash verify-harness.sh\n' > "$r/jobs.yml"
+out=$(verify_in "$r" PLATFORM=gitlab -- --level=2); rc=$?
+check "a comment naming the harness job is not a harness job (#140)" \
+    "2|  ! CI config exists (.gitlab-ci.yml) but no harness-verify job found" \
+    "$rc|$(ci_line <<<"$out")"
+printf 'test:\n  script: bash verify-harness.sh # the harness\n' > "$r/jobs.yml"
+out=$(verify_in "$r" PLATFORM=gitlab -- --level=2); rc=$?
+check "a harness command followed by a comment is a harness job" \
+    "0|$FOUND_GITLAB" "$rc|$(ci_line <<<"$out")"
+
 # Shipped-checkpoint wiring (#132): the runner is found where check_ci_workflow
 # looks, and only in a line that runs it.
 RUNS="  ✓ shipped checkpoints are declared and run in CI"
@@ -354,6 +368,65 @@ mkdir -p "$r/.gitea/workflows"
 printf 'jobs:\n  cp:\n    steps:\n      - run: bash run-shipped-checkpoints.sh\n' > "$r/.gitea/workflows/checkpoints.yml"
 check "a runner under .gitea/workflows is wiring on Forgejo/Gitea (#132)" \
     "$RUNS" "$(verify_in "$r" PLATFORM=forgejo -- | shipped_line)"
+
+# Forgejo reads one workflow directory: the first that exists of
+# .forgejo/workflows, .gitea/workflows and .github/workflows (#140, #141).
+forgejo_jobs() { # forgejo_jobs <name> <dir with both jobs> [dir with another workflow ...] -> dir
+    local name="$1" jobs_dir="$2" d dir
+    shift 2
+    d=$(with_declaration "$name")
+    mkdir -p "$d/$jobs_dir"
+    printf 'jobs:\n  v:\n    steps:\n      - run: bash verify-harness.sh\n' > "$d/$jobs_dir/harness-verify.yml"
+    printf 'jobs:\n  cp:\n    steps:\n      - run: bash run-shipped-checkpoints.sh\n' > "$d/$jobs_dir/checkpoints.yml"
+    for dir in "$@"; do
+        mkdir -p "$d/$dir"
+        printf 'jobs:\n  t:\n    steps:\n      - run: make test\n' > "$d/$dir/test.yml"
+    done
+    printf '%s\n' "$d"
+}
+FOUND_FORGEJO="  ✓ CI harness workflow exists"
+forgejo_lines() { # forgejo_lines <dir> -> "<ci line>|<shipped line>"
+    local dir="$1" out
+    out=$(verify_in "$dir" PLATFORM=forgejo --)
+    printf '%s|%s\n' "$(ci_line <<<"$out")" "$(shipped_line <<<"$out")"
+}
+check "Forgejo: jobs in .gitea/workflows do not count beside .forgejo/workflows (#140)" \
+    "$WANT_FORGEJO|$NOT_RUN" \
+    "$(forgejo_lines "$(forgejo_jobs forgejo-first .gitea/workflows .forgejo/workflows)")"
+check "Forgejo: jobs in .github/workflows count when it is the only directory (#141)" \
+    "$FOUND_FORGEJO|$RUNS" \
+    "$(forgejo_lines "$(forgejo_jobs forgejo-github-only .github/workflows)")"
+# The hint names the directory in use: a new .forgejo/workflows would take the
+# place of the existing one and switch its workflows off.
+check "Forgejo: .gitea/workflows goes before .github/workflows, and the hint names it" \
+    "  ✗ CI harness workflow missing -- create .gitea/workflows/harness-verify.yml|$NOT_RUN" \
+    "$(forgejo_lines "$(forgejo_jobs gitea-before-github .github/workflows .gitea/workflows)")"
+
+# Forgejo reads the commit, and git keeps no empty directory and no untracked
+# file. Inside a work tree a directory counts once git tracks a file in it (the
+# index, so a staged file counts before the first commit), whatever its name.
+r=$(forgejo_jobs forgejo-empty .gitea/workflows)
+git -C "$r" add .gitea/workflows
+mkdir -p "$r/.forgejo/workflows"
+check "Forgejo: an empty .forgejo/workflows does not hide .gitea/workflows" \
+    "$FOUND_FORGEJO|$RUNS" "$(forgejo_lines "$r")"
+r=$(forgejo_jobs forgejo-untracked .github/workflows .forgejo/workflows)
+git -C "$r" add .github/workflows
+check "Forgejo: a .forgejo/workflows with untracked files only does not hide .github/workflows" \
+    "$FOUND_FORGEJO|$RUNS" "$(forgejo_lines "$r")"
+r=$(forgejo_jobs forgejo-readme .gitea/workflows)
+mkdir -p "$r/.forgejo/workflows"
+printf 'Workflows live here.\n' > "$r/.forgejo/workflows/README.md"
+git -C "$r" add .gitea/workflows .forgejo/workflows
+check "Forgejo: a tracked file of any name makes .forgejo/workflows the directory in use" \
+    "$WANT_FORGEJO|$NOT_RUN" "$(forgejo_lines "$r")"
+# Outside a work tree only the files on disk say what a commit would hold.
+r=$(forgejo_jobs forgejo-no-git .gitea/workflows)
+rm -rf "$r/.git"
+mkdir -p "$r/.forgejo/workflows"
+out=$(verify_in "$r" PLATFORM=forgejo GIT_CEILING_DIRECTORIES="$WORK" --)
+check "Forgejo outside git: an empty .forgejo/workflows does not hide .gitea/workflows" \
+    "$FOUND_FORGEJO|$RUNS" "$(ci_line <<<"$out")|$(shipped_line <<<"$out")"
 
 r=$(with_declaration comment-only)
 mkdir -p "$r/.github/workflows"
