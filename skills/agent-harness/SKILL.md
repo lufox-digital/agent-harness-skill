@@ -26,7 +26,7 @@ Always start here. From the target repo root, run:
 ${CLAUDE_SKILL_DIR}/scripts/verify-harness.sh
 ```
 
-Analyse the output and fix or suggest fixes. Verification checks dead references, line counts, missing artefacts, and command/target alignment.
+Analyse the output and fix or suggest fixes. Verification checks dead references, line counts, missing artefacts, and command/target alignment. Before you change a CI file because of a finding, check the known limits in `references/enforcement-mechanisms.md` § 2: the script reads CI files as text and can be wrong.
 
 ### 2. Bootstrap
 
@@ -50,6 +50,13 @@ When artefacts are missing, create them from templates:
 | Makefile harness targets | `templates/Makefile.harness.tmpl` | All |
 | `scripts/verify-harness.sh` | `${CLAUDE_SKILL_DIR}/scripts/verify-harness.sh` (copy directly) | All |
 | `.harness/checkpoints.yml` | see `references/enforcement-mechanisms.md` § 12 | All |
+
+The `.forgejo/workflows/` paths fit a Forgejo repository that uses that directory
+or has no workflow directory yet. If the server reads `.gitea/workflows/` or
+`.github/workflows/` in this repository, put the files there: on Forgejo a new
+`.forgejo/workflows/` switches off the workflows in the other directory. Gitea
+never reads `.forgejo/workflows/`; without a workflow directory, create
+`.gitea/workflows/` there. See `references/enforcement-mechanisms.md` § 2.
 
 Populate with repo-specific values and preserve unrelated content. Existing
 authorization to update these files remains valid; ask only for a new scope or

@@ -304,6 +304,23 @@ harness-verify:
 
 Results appear in the job log. GitLab does not have inline file annotations, but the structured output is visible in the pipeline job output.
 
+**Forgejo and Gitea:** Forgejo reads one workflow directory, the first that exists of `.forgejo/workflows`, `.gitea/workflows` and `.github/workflows`. Gitea reads `.gitea/workflows`, or `.github/workflows` when that does not exist, and never `.forgejo/workflows`. Put the harness workflows into the directory the server already reads: creating one that comes earlier in the order switches off every workflow in the later one. Without a workflow directory, create `.forgejo/workflows` for Forgejo and `.gitea/workflows` for Gitea.
+
+**How `verify-harness.sh` reads CI files:** On GitHub, Forgejo and Gitea it looks for a file named `harness-verify.yml` in the workflow directory. On GitLab it searches `.gitlab-ci.yml` and the files named there with `include: local` for the text `harness-verify` or `verify-harness`. The shipped-checkpoint check (section 12) searches the workflow directory or the GitLab files for the text `run-shipped-checkpoints`. Text in a comment does not count.
+
+**Known limits:** The script reads these files as text, because a YAML parser would be a dependency beyond coreutils and git. In the cases below it can miss a job that runs or count one that does not. Decide from the CI file then, and do not change what CI runs only to turn the verdict around.
+
+| CI file contains | What the script does |
+| --- | --- |
+| A blank and `#` inside a quoted string, such as `echo "Step #1"; bash scripts/verify-harness.sh` | Drops the rest of the line as a comment and misses the command. Moving the command to its own line does not change what CI runs, and the script then finds it. |
+| The searched text outside a comment, but not as a command: a variable value or an `echo` | Counts it as the job. |
+| GitLab: a key `local:` outside `include:`, such as a variable named `local` | Reads the named file as if it were included. |
+| GitLab: a comma or `}` inside a quoted include path | Cuts the path there and does not read the file. |
+| GitLab: an include with `rules:` | Reads the file whether or not the rules include it. |
+| GitLab: includes inside an included file, and includes other than `local` | Does not follow them. |
+| GitLab: `**` in an include path | Treats `**` like `*`, which does not cross a `/`. GitLab matches files at any depth. |
+| Gitea: a `.forgejo/workflows` directory | Reads it as Forgejo would, although Gitea does not. |
+
 ---
 
 ### 3. Git Hooks
