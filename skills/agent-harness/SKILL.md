@@ -56,7 +56,8 @@ or has no workflow directory yet. If the server reads `.gitea/workflows/` or
 `.github/workflows/` in this repository, put the files there: on Forgejo a new
 `.forgejo/workflows/` switches off the workflows in the other directory. Gitea
 never reads `.forgejo/workflows/`; without a workflow directory, create
-`.gitea/workflows/` there. See `references/enforcement-mechanisms.md` § 2.
+`.gitea/workflows/` there. § 2 of `references/enforcement-mechanisms.md` says
+how to tell Forgejo from Gitea.
 
 Populate with repo-specific values and preserve unrelated content. Existing
 authorization to update these files remains valid; ask only for a new scope or
