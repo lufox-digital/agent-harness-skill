@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: Lufox Digital GmbH
 """Accept only the named cases from this invocation of the local test runner."""
+
 import sys
 import xml.etree.ElementTree as ET
 
@@ -16,7 +17,10 @@ cases = ET.parse(sys.argv[1]).findall(".//testcase")
 if len(cases) != len(required) or {c.get("name") for c in cases} != required:
     sys.exit(2)
 for case in cases:
-    if case.get("class") != r"Netresearch\NrLlm\Tests\Functional\Service\Agent\MoveResumeAcceptanceTest":
+    if (
+        case.get("class")
+        != r"Netresearch\NrLlm\Tests\Functional\Service\Agent\MoveResumeAcceptanceTest"
+    ):
         sys.exit(2)
     if case.find("skipped") is not None or case.find("error") is not None:
         sys.exit(2)
