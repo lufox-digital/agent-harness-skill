@@ -4,7 +4,10 @@
 
 import sys
 
-from defusedxml import ElementTree as ET
+try:
+    from defusedxml import ElementTree as ET
+except ImportError as exc:
+    raise SystemExit("Install defusedxml in the pilot environment first.") from exc
 
 required = {
     "aResumeUnderAnotherAmbientUserMovesTheElementOnTheFirstApproval",
