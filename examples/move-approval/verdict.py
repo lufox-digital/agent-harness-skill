@@ -3,7 +3,8 @@
 """Accept only the named cases from this invocation of the local test runner."""
 
 import sys
-import xml.etree.ElementTree as ET
+
+from defusedxml import ElementTree as ET
 
 required = {
     "aResumeUnderAnotherAmbientUserMovesTheElementOnTheFirstApproval",
@@ -13,7 +14,7 @@ required = {
     "theDecisionForPageTwoCannotReleaseAMoveToPageThree",
     "aChangedTargetTitleRequiresAnotherReview",
 }
-cases = ET.parse(sys.argv[1]).findall(".//testcase")
+cases = ET.parse(sys.argv[1], forbid_dtd=True).findall(".//testcase")
 if len(cases) != len(required) or {c.get("name") for c in cases} != required:
     sys.exit(2)
 for case in cases:

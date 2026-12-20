@@ -4,12 +4,16 @@
 # Approval before a TYPO3 content move
 
 Run from the harness checkout on a development machine with Docker, Python 3,
-Bash, Git, jq and Mike Farah yq. Supply trusted checkouts of nr-llm with the
+Bash, Git, jq, defusedxml and Mike Farah yq. Supply trusted checkouts of nr-llm with the
 six MoveResumeAcceptanceTest cases and automated-assessment with the runner
 revision in pilot.sh. Prepare the nr-llm dependencies using its test guide.
 Use synthetic records only.
 
 ```bash
+VENV=$(mktemp -d)
+python3 -m venv "$VENV"
+source "$VENV"/bin/activate
+python3 -m pip install defusedxml==0.7.1
 bash examples/move-approval/pilot.sh /path/to/t3x-nr-llm /path/to/automated-assessment-skill
 ```
 
