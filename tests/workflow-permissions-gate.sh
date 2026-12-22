@@ -84,6 +84,21 @@ workflow b.yaml "${good}"'  b:\n    permissions: read-all\n'
 verdict "read-all on the second job of another file: fail" 1 "$EXAMPLE/harness.yml" "$project"
 workflow b.yaml "$good"
 verdict "both files corrected: pass" 0 "$EXAMPLE/harness.yml" "$project"
+workflow b.yaml 'permissions: {}\nenv:\n  P: &all write-all\njobs:\n  a:\n    permissions: *all\n'
+verdict "alias that resolves to write-all: fail" 1 "$EXAMPLE/harness.yml" "$project"
+workflow b.yaml 'permissions: {}\njobs:\n  a:\n    permissions:\n'
+verdict "permissions key without a value: fail" 1 "$EXAMPLE/harness.yml" "$project"
+workflow b.yaml 'permissions: {}\njobs:\n  a:\n    permissions: &p\n      contents: read\n  b:\n    permissions: *p\n'
+verdict "alias that resolves to named scopes: pass" 0 "$EXAMPLE/harness.yml" "$project"
+# File names reach the check unchanged: '[a].yml' would match a.yml as a glob.
+bad='permissions: write-all\njobs: {}\n'
+for name in 'with space.yml' '[a].yml' '*.yml'; do
+    workflow "$name" "$good"
+    verdict "file name '$name', valid: pass" 0 "$EXAMPLE/harness.yml" "$project"
+    workflow "$name" "$bad"
+    verdict "file name '$name', faulty: fail" 1 "$EXAMPLE/harness.yml" "$project"
+    git -C "$project" rm -q -f -- ":(literal).github/workflows/$name"
+done
 yq '.skills[0].path = "no/such/file.yaml"' "$EXAMPLE/harness.yml" > "$WORK/broken.yml"
 verdict "policy cannot be resolved: incomplete" 2 "$WORK/broken.yml" "$project"
 

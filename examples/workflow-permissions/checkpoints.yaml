@@ -3,8 +3,10 @@
 version: 1
 skill_id: workflow-permissions
 mechanical:
-  # Security requirement 3 in docs/SECURITY-ASSURANCE.md. The shorthands
-  # write-all and read-all grant scopes that the job does not name.
+  # Security requirement 3 in docs/SECURITY-ASSURANCE.md. A job that sets
+  # permissions must name its scopes in a map: the shorthands write-all and
+  # read-all grant scopes that the job does not name. Aliases are resolved
+  # first, because GitHub resolves them too.
   - id: PERM-01
     type: command
     requires: .github/workflows
@@ -12,9 +14,10 @@ mechanical:
     desc: "Workflows have no token permission except the scopes a job names"
     pattern: |
       set -eu
-      files=$(git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml')
-      test -n "$files"
-      for file in $files; do
-        yq -e '(.permissions | tag) == "!!map" and (.permissions | length) == 0
-          and ([.jobs[].permissions | select(tag == "!!str")] | length) == 0' "$file"
-      done
+      count=0
+      while IFS= read -r -d '' file; do
+        count=$((count + 1))
+        yq -e 'explode(.) | (.permissions | tag) == "!!map" and (.permissions | length) == 0
+          and ([.jobs[] | select(has("permissions")) | .permissions | select(tag != "!!map")] | length) == 0' "$file"
+      done < <(git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml')
+      test "$count" -gt 0
