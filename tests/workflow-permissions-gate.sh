@@ -99,6 +99,11 @@ for name in 'with space.yml' '[a].yml' '*.yml'; do
     verdict "file name '$name', faulty: fail" 1 "$EXAMPLE/harness.yml" "$project"
     git -C "$project" rm -q -f -- ":(literal).github/workflows/$name"
 done
+# GitHub runs only the files directly in the directory.
+mkdir "$project/.github/workflows/sub"
+workflow sub/c.yml "$bad"
+verdict "faulty file in a subdirectory, which GitHub does not run: pass" 0 "$EXAMPLE/harness.yml" "$project"
+git -C "$project" rm -q -f .github/workflows/sub/c.yml
 yq '.skills[0].path = "no/such/file.yaml"' "$EXAMPLE/harness.yml" > "$WORK/broken.yml"
 workflow b.yaml 'permissions: []\njobs: {}\n'
 verdict "top-level permissions are no map: fail" 1 "$EXAMPLE/harness.yml" "$project"
@@ -118,7 +123,7 @@ unreadable() { # unreadable <project>: prints the first tracked workflow yq cann
     local file
     while IFS= read -r -d '' file; do
         yq '.' "$1/$file" >/dev/null 2>&1 || { printf '%s\n' "$file"; return 0; }
-    done < <(git -C "$1" ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml')
+    done < <(git -C "$1" ls-files -z ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml')
     return 1
 }
 workflow a.yml "$good"

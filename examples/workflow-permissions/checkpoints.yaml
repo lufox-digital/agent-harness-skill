@@ -19,5 +19,5 @@ mechanical:
         count=$((count + 1))
         yq -e 'explode(.) | (.permissions | tag) == "!!map" and (.permissions | length) == 0
           and ([.jobs[] | select(has("permissions")) | .permissions | select(tag != "!!map")] | length) == 0' "$file"
-      done < <(git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml')
+      done < <(git ls-files -z ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml')
       test "$count" -gt 0
