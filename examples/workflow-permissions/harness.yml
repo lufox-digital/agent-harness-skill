@@ -5,6 +5,6 @@
 # effect only after this pin moves to the commit that holds it.
 skills:
   - repo: lufox-digital/agent-harness-skill
-    ref: 2e6dbeb5a035779cbe391fb29d6062f09ca7ec99
+    ref: 3ceb0f98144e1019531adc69d9ffadffe22c5f47
     path: examples/workflow-permissions/checkpoints.yaml
     require_pass: [PERM-01]
