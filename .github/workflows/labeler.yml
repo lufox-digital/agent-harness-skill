@@ -16,4 +16,5 @@ jobs:
     uses: lufox-digital/.github/.github/workflows/labeler.yml@main
     permissions:
       contents: read
+      issues: read
       pull-requests: write
