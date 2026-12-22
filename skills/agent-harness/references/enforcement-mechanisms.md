@@ -829,7 +829,9 @@ Choose the checkpoint's contract for the assignment: a valid counterexample
 can satisfy a design-investigation task, while disproving a positive release
 claim. Bind evidence to the inputs and revision, and invalidate it when those
 change. The CI job must itself be a required host check before this becomes a
-merge control; the declaration alone does not enforce host policy.
+merge control; the declaration alone does not enforce host policy. A worked
+example with the observed host decisions, the bypass settings and its limits is
+[From a permission risk to a blocked merge](https://github.com/lufox-digital/agent-harness-skill/blob/main/examples/workflow-permissions/README.md).
 
 Three properties worth keeping when this is adapted:
 

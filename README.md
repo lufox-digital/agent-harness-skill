@@ -210,7 +210,7 @@ Dependency and static security checks that run on every pull request to `main` (
 - Betterleaks: fails on a committed secret.
 - zizmor: static analysis of the GitHub Actions workflows.
 
-Branch protection of `main` requires Composer Audit, Opengrep and Betterleaks to pass, together with Skill Validation (`.github/workflows/lint.yml`), CodeQL's analysis of the workflows, SonarCloud and the DCO check. Dependency review and zizmor run on every pull request but are not required checks.
+Branch protection of `main` requires four checks: `All security checks`, which fails when one of the jobs in `.github/workflows/security.yml` fails, `tests / Skill Tests` (`.github/workflows/tests.yml`), `Skill Validation / Skill Validation` (`.github/workflows/lint.yml`) and `DCO`. zizmor reports findings without failing its job. [examples/workflow-permissions](examples/workflow-permissions/README.md) shows how a required check blocks a merge and who can bypass it.
 
 What you can and cannot expect from this repository in terms of security, with its threat model: [docs/SECURITY-ASSURANCE.md](docs/SECURITY-ASSURANCE.md).
 
