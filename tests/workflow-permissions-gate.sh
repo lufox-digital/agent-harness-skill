@@ -100,6 +100,11 @@ for name in 'with space.yml' '[a].yml' '*.yml'; do
     git -C "$project" rm -q -f -- ":(literal).github/workflows/$name"
 done
 yq '.skills[0].path = "no/such/file.yaml"' "$EXAMPLE/harness.yml" > "$WORK/broken.yml"
+workflow b.yaml 'permissions: []\njobs: {}\n'
+verdict "top-level permissions are no map: fail" 1 "$EXAMPLE/harness.yml" "$project"
+git -C "$project" rm -q -f -r .github/workflows
+workflow notes.txt 'none\n'
+verdict "no workflow file: fail" 1 "$EXAMPLE/harness.yml" "$project"
 verdict "policy cannot be resolved: incomplete" 2 "$WORK/broken.yml" "$project"
 
 if ! cmp -s "$ROOT/$policy_path" "$WORK/cache/$(slug "$policy_repo" "$policy_ref")/$policy_path"; then
@@ -108,17 +113,44 @@ if ! cmp -s "$ROOT/$policy_path" "$WORK/cache/$(slug "$policy_repo" "$policy_ref
 fi
 [[ $failed == 0 ]] || exit 1
 
+# A workflow that cannot be read says nothing about its permissions.
+unreadable() { # unreadable <project>: prints the first tracked workflow yq cannot read
+    local file
+    while IFS= read -r -d '' file; do
+        yq '.' "$1/$file" >/dev/null 2>&1 || { printf '%s\n' "$file"; return 0; }
+    done < <(git -C "$1" ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml')
+    return 1
+}
+workflow a.yml "$good"
+if unreadable "$project" >/dev/null; then
+    echo "  FAIL a readable workflow is reported as unreadable"
+    exit 1
+fi
+workflow b.yaml 'permissions: {\n'
+if [[ $(unreadable "$project") != .github/workflows/b.yaml ]]; then
+    echo "  FAIL a workflow that is not valid YAML is not reported"
+    exit 1
+fi
+
 echo "This repository"
-echo "  candidate  $(git -C "$ROOT" rev-parse HEAD)"
-echo "  workflows  $(git -C "$ROOT" rev-parse HEAD:.github/workflows)"
+if ! candidate=$(git -C "$ROOT" rev-parse HEAD) || ! tree=$(git -C "$ROOT" rev-parse HEAD:.github/workflows); then
+    echo "INCOMPLETE: no Git checkout with workflows"
+    exit 2
+fi
+echo "  candidate  $candidate"
+echo "  workflows  $tree"
 [[ -z $(git -C "$ROOT" status --porcelain -- .github/workflows) ]] || echo "  workflows have uncommitted changes"
 echo "  policy     $policy_ref"
 echo "  runner     $HARNESS_RUNNER_REF"
+if file=$(unreadable "$ROOT"); then
+    echo "INCOMPLETE: $file cannot be read"
+    exit 2
+fi
 rc=0
 bash "$HARNESS" --declaration "$EXAMPLE/harness.yml" "$ROOT" || rc=$?
 case $rc in
-    0) echo "PASS: every workflow satisfies PERM-01" ;;
-    1) echo "FAIL: a workflow violates PERM-01" ;;
+    0) echo "PASS: every tracked workflow satisfies PERM-01" ;;
+    1) echo "FAIL: a tracked workflow violates PERM-01" ;;
     *) echo "INCOMPLETE: PERM-01 was not established for this candidate" ;;
 esac
 exit "$rc"
