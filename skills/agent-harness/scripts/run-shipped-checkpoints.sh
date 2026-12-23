@@ -23,8 +23,9 @@
 # The ref is pinned deliberately: an unpinned check changes what the gate means
 # without a commit in this repository.
 #
-# Exit code: 2 when the declaration or an entry in it cannot be resolved, 1 when
-# a checkpoint of severity `error` failed, 0 otherwise. A
+# Exit code: 2 for unusable arguments and when the declaration or an entry in it
+# cannot be resolved, 1 when a checkpoint of severity `error` failed, 0
+# otherwise, also when the default declaration does not exist. A
 # `warning`/`info` failure is reported and does not gate — the same split the
 # assessment skill's severities already declare. An optional `require_pass`
 # list on an entry requires exactly one passing result for each named ID.
@@ -35,7 +36,9 @@
 
 set -uo pipefail
 
-DECL="${HARNESS_CHECKPOINTS_FILE:-.harness/checkpoints.yml}"
+# Empty until --declaration or the variable names a file. Only the default path
+# may be absent: a file that the caller names has to be there.
+DECL="${HARNESS_CHECKPOINTS_FILE:-}"
 # The runner lives in the automated-assessment skill. Not pinned by default:
 # without HARNESS_RUNNER_REF the runner comes from `main`. The CI job templates
 # (templates/*harness-checkpoints.yml.tmpl) set HARNESS_RUNNER_REF from
@@ -54,6 +57,11 @@ Usage: run-shipped-checkpoints.sh [--declaration <file>] [<project-root>]
 Runs every checkpoints.yaml named by .harness/checkpoints.yml against the
 project root (default: the working directory).
 
+A declaration named by --declaration or HARNESS_CHECKPOINTS_FILE has to exist
+(exit 2). The default is read from the working directory. If neither it nor the
+project root has that file, the repository declares nothing (exit 0). An empty
+HARNESS_CHECKPOINTS_FILE counts as unset.
+
 Environment:
   HARNESS_CHECKPOINTS_FILE  declaration path (default .harness/checkpoints.yml)
   HARNESS_RUNNER_REPO/_REF  where run-checkpoints.sh comes from
@@ -66,17 +74,42 @@ USAGE
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --declaration) DECL="$2"; shift 2 ;;
+        --declaration)
+            [[ -n "${2:-}" ]] || { echo "::error::--declaration needs a file" >&2; exit 2; }
+            DECL="$2"
+            shift 2
+            ;;
         -h|--help) usage; exit 0 ;;
+        -*) echo "::error::unknown option $1" >&2; usage >&2; exit 2 ;;
         *) break ;;
     esac
 done
 
-PROJECT_ROOT="${1:-$PWD}"
+if [[ $# -gt 1 ]]; then
+    echo "::error::unexpected argument $2: options come before the project root" >&2
+    exit 2
+fi
+PROJECT_ROOT="${1-$PWD}"
+if [[ ! -d "$PROJECT_ROOT" ]]; then
+    echo "::error::project root $PROJECT_ROOT is not a directory" >&2
+    exit 2
+fi
 
+if [[ -z "$DECL" ]]; then
+    DECL=".harness/checkpoints.yml"
+    # -L as well: -e is false for a dangling link.
+    if [[ ! -e "$DECL" && ! -L "$DECL" ]]; then
+        if [[ -e "$PROJECT_ROOT/$DECL" || -L "$PROJECT_ROOT/$DECL" ]]; then
+            echo "::error::$PROJECT_ROOT has a $DECL, but the default is read from the working directory: run the script there or name the file with --declaration" >&2
+            exit 2
+        fi
+        echo "No $DECL — this repository declares no shipped checkpoints." >&2
+        exit 0
+    fi
+fi
 if [[ ! -f "$DECL" ]]; then
-    echo "No $DECL — this repository declares no shipped checkpoints." >&2
-    exit 0
+    echo "::error::declaration $DECL not found or not a file" >&2
+    exit 2
 fi
 
 for tool in git yq jq; do

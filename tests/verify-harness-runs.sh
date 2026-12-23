@@ -498,6 +498,39 @@ check "a user-defined composer script without an entry is reported" \
     "  ! composer lint: no matching composer.json script (warning)" \
     "$(verify_in "$r" PLATFORM=github -- | composer_line)"
 
+# BSD and BusyBox grep have no -P. A check that needs it finds no link and no
+# command there and passes. The stand-in rejects -P like BusyBox does.
+mkdir -p "$WORK/no-pcre"
+real_grep=$(command -v grep)
+cat > "$WORK/no-pcre/grep" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+    [[ "\$a" == -- ]] && break
+    if [[ "\$a" == -[a-zA-Z]* && "\$a" == *P* ]]; then
+        echo "grep: unrecognized option: P" >&2
+        exit 2
+    fi
+done
+exec "$real_grep" "\$@"
+EOF
+chmod +x "$WORK/no-pcre/grep"
+r=$(mk_plain no-pcre-grep)
+printf '%s\n' "[gone](docs/gone.md#top)" "\`make nope\`" "\`composer lint\`" "\`npm run nope\`" >> "$r/AGENTS.md"
+printf 'all:\n\ttrue\n' > "$r/Makefile"
+printf '{"scripts": {}}\n' | tee "$r/composer.json" > "$r/package.json"
+for path in "$PATH" "$WORK/no-pcre:$PATH"; do
+    label="grep with -P"
+    [[ "$path" == "$WORK"* ]] && label="grep without -P"
+    out=$(verify_in "$r" PLATFORM=github PATH="$path" -- --check=refs); rc=$?
+    check "$label: a broken link exits 2" 2 "$rc"
+    check "$label: a broken link in AGENTS.md is reported" 1 \
+        "$(grep -cF 'Broken reference in AGENTS.md: docs/gone.md#top -> docs/gone.md not found' <<<"$out")"
+    out=$(verify_in "$r" PLATFORM=github PATH="$path" -- --check=commands); rc=$?
+    check "$label: commands without an entry exit 2" 2 "$rc"
+    check "$label: commands without a target or script are reported" 3 \
+        "$(grep -cE '(make nope|composer lint|npm run nope): no matching' <<<"$out")"
+done
+
 echo
 if [[ "$fail" -eq 0 ]]; then
     echo "All verify-harness tests passed"

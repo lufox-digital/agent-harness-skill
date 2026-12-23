@@ -159,7 +159,65 @@ check "a declaration whose top level is a list is an error" 2 "$rc"
 check "and is not called invalid YAML" 1 "$(grep -c "needs a top-level 'skills' list" <<<"$out")"
 
 out=$(run "$WORK/d-absent.yml"); rc=$?
-check "no declaration at all exits 0" 0 "$rc"
+check "a named declaration that does not exist is an error" 2 "$rc"
+check "and names the file" 1 "$(grep -c "::error::declaration $WORK/d-absent.yml not found" <<<"$out")"
+
+# bare_run <working directory> [<argument>...] — without --declaration, so that
+# a case can use the default path, the variable or its own arguments.
+bare_run() {
+    local cwd="$1"
+    shift
+    (cd "$cwd" && env -u HARNESS_CHECKPOINTS_FILE \
+        HARNESS_SKILL_CACHE="$CACHE" \
+        HARNESS_RUNNER_REPO="stub-runner" HARNESS_RUNNER_REF="main" \
+        "${ENV_ARGS[@]}" bash "$SCRIPT" "$@" 2>&1)
+}
+ENV_ARGS=(LC_ALL=C)
+
+out=$(bare_run "$WORK/proj"); rc=$?
+check "a repository without the default declaration exits 0" 0 "$rc"
+check "and says that it declares nothing" 1 "$(grep -c 'declares no shipped checkpoints' <<<"$out")"
+
+mkdir -p "$WORK/proj-decl/.harness"
+cp "$WORK/d-bad.yml" "$WORK/proj-decl/.harness/checkpoints.yml"
+out=$(bare_run "$WORK/proj" "$WORK/proj-decl"); rc=$?
+check "a declaration in a project root that is not the working directory is an error" 2 "$rc"
+out=$(bare_run "$WORK/proj" ""); rc=$?
+check "an empty project root is an error, not the working directory" 2 "$rc"
+out=$(bare_run "$WORK/proj-decl" "$WORK/proj-decl"); rc=$?
+check "and is read when the script runs there" 1 "$rc"
+
+ENV_ARGS=(HARNESS_CHECKPOINTS_FILE="$WORK/d-absent.yml")
+out=$(bare_run "$WORK/proj"); rc=$?
+check "HARNESS_CHECKPOINTS_FILE naming no file is an error" 2 "$rc"
+ENV_ARGS=(HARNESS_CHECKPOINTS_FILE="$WORK/d-bad.yml")
+out=$(bare_run "$WORK/proj"); rc=$?
+check "HARNESS_CHECKPOINTS_FILE naming a file is read" 1 "$rc"
+ENV_ARGS=(LC_ALL=C)
+
+mkdir -p "$WORK/proj-dir/.harness/checkpoints.yml" "$WORK/proj-link/.harness"
+out=$(bare_run "$WORK/proj-dir"); rc=$?
+check "a default declaration that is a directory is an error" 2 "$rc"
+ln -s "$WORK/nowhere.yml" "$WORK/proj-link/.harness/checkpoints.yml"
+out=$(bare_run "$WORK/proj-link"); rc=$?
+check "a default declaration that is a dangling link is an error" 2 "$rc"
+out=$(bare_run "$WORK/proj" "$WORK/proj-link"); rc=$?
+check "and so is one in a project root that is not the working directory" 2 "$rc"
+
+# Arguments that the script does not use must not be dropped: a declaration
+# named after the project root would otherwise go unread.
+out=$(bare_run "$WORK/proj" --declaration); rc=$?
+check "--declaration without a file is a usage error" 2 "$rc"
+out=$(bare_run "$WORK/proj" --declaration ""); rc=$?
+check "--declaration with an empty name is a usage error" 2 "$rc"
+out=$(bare_run "$WORK/proj" "$WORK/proj" --declaration "$WORK/d-bad.yml"); rc=$?
+check "a declaration after the project root is a usage error" 2 "$rc"
+out=$(bare_run "$WORK/proj" "--declaration=$WORK/d-bad.yml"); rc=$?
+check "an unknown option is a usage error" 2 "$rc"
+check "and names the option" 1 "$(grep -c '::error::unknown option --declaration=' <<<"$out")"
+out=$(bare_run "$WORK/proj" "$WORK/no-such-root"); rc=$?
+check "a project root that does not exist is an error" 2 "$rc"
+check "and names the project root" 1 "$(grep -c "::error::project root $WORK/no-such-root" <<<"$out")"
 
 cat > "$WORK/d-empty.yml" <<'EOF'
 skills: []
