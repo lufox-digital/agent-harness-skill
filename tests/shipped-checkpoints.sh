@@ -199,6 +199,8 @@ check "a default declaration that is a directory is an error" 2 "$rc"
 ln -s "$WORK/nowhere.yml" "$WORK/proj-link/.harness/checkpoints.yml"
 out=$(bare_run "$WORK/proj-link"); rc=$?
 check "a default declaration that is a dangling link is an error" 2 "$rc"
+out=$(bare_run "$WORK/proj" "$WORK/proj-link"); rc=$?
+check "and so is one in a project root that is not the working directory" 2 "$rc"
 
 # Arguments that the script does not use must not be dropped: a declaration
 # named after the project root would otherwise go unread.

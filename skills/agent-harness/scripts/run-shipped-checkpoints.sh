@@ -99,7 +99,7 @@ if [[ -z "$DECL" ]]; then
     DECL=".harness/checkpoints.yml"
     # -L as well: -e is false for a dangling link.
     if [[ ! -e "$DECL" && ! -L "$DECL" ]]; then
-        if [[ -e "$PROJECT_ROOT/$DECL" ]]; then
+        if [[ -e "$PROJECT_ROOT/$DECL" || -L "$PROJECT_ROOT/$DECL" ]]; then
             echo "::error::$PROJECT_ROOT has a $DECL, but the default is read from the working directory: run the script there or name the file with --declaration" >&2
             exit 2
         fi

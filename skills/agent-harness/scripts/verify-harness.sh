@@ -251,7 +251,8 @@ run_level1() {
 # a slash. No PCRE (grep -P): BSD and BusyBox grep reject it, and the checks
 # would then see no links and no commands and pass.
 agents_md_matches() {
-    grep -oE -- "$1$2" "$AGENTS_MD" | sed -E "s/^$1//" || true
+    local prefix="$1" value="$2"
+    grep -oE -- "${prefix}${value}" "$AGENTS_MD" | sed -E "s/^${prefix}//" || true
 }
 
 # Check that all local file references in AGENTS.md resolve
