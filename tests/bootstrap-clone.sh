@@ -35,7 +35,8 @@ check() { # check <name> <expected> <actual>
 
 # artefacts <platform>: "<path> <template>" for each table row with a template
 artefacts() {
-    awk -F'|' -v platform="$1" '
+    local platform="$1"
+    awk -F'|' -v platform="$platform" '
         /^### 2\. Bootstrap/ { on = 1; next }
         /^###? / { on = 0 }
         on && /`templates\// && (index($4, "All") || index($4, platform)) {
@@ -48,16 +49,23 @@ artefacts() {
 
 # bootstrap <dir> <platform>: two rows for one path are jobs of one file
 bootstrap() {
-    local dir="$1" path template
-    git init -q "$dir"
+    local dir="$1" platform="$2" path template
+    # Without its own repository, `git -C` below would write into one around it.
+    if ! git init -q "$dir"; then
+        echo "  FAIL git init failed in $dir"
+        exit 1
+    fi
     while read -r path template; do
-        if [[ ! -s "$SKILL/$template" ]]; then
-            echo "  FAIL the bootstrap table names $template, which does not exist"
+        if [[ ! -f "$SKILL/$template" || ! -s "$SKILL/$template" ]]; then
+            echo "  FAIL the bootstrap table names $template, which is no file or empty"
             exit 1
         fi
         mkdir -p "$dir/$(dirname "$path")"
-        sed -E 's/\{\{[A-Z0-9_]+\}\}/main/g' "$SKILL/$template" >> "$dir/$path"
-    done < <(artefacts "$2")
+        if ! sed -E 's/\{\{[A-Z0-9_]+\}\}/main/g' "$SKILL/$template" >> "$dir/$path"; then
+            echo "  FAIL $template could not be rendered"
+            exit 1
+        fi
+    done < <(artefacts "$platform")
     mkdir -p "$dir/scripts" "$dir/.harness"
     cp "$SKILL/scripts/verify-harness.sh" "$dir/scripts/"
     printf 'skills: []\n' > "$dir/.harness/checkpoints.yml"
