@@ -521,9 +521,12 @@ printf '{"scripts": {}}\n' | tee "$r/composer.json" > "$r/package.json"
 for path in "$PATH" "$WORK/no-pcre:$PATH"; do
     label="grep with -P"
     [[ "$path" == "$WORK"* ]] && label="grep without -P"
-    out=$(verify_in "$r" PLATFORM=github PATH="$path" --)
+    out=$(verify_in "$r" PLATFORM=github PATH="$path" -- --check=refs); rc=$?
+    check "$label: a broken link exits 2" 2 "$rc"
     check "$label: a broken link in AGENTS.md is reported" 1 \
         "$(grep -cF 'Broken reference in AGENTS.md: docs/gone.md#top -> docs/gone.md not found' <<<"$out")"
+    out=$(verify_in "$r" PLATFORM=github PATH="$path" -- --check=commands); rc=$?
+    check "$label: commands without an entry exit 2" 2 "$rc"
     check "$label: commands without a target or script are reported" 3 \
         "$(grep -cE '(make nope|composer lint|npm run nope): no matching' <<<"$out")"
 done
