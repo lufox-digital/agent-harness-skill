@@ -89,7 +89,7 @@ if [[ $# -gt 1 ]]; then
     echo "::error::unexpected argument $2: options come before the project root" >&2
     exit 2
 fi
-PROJECT_ROOT="${1:-$PWD}"
+PROJECT_ROOT="${1-$PWD}"
 if [[ ! -d "$PROJECT_ROOT" ]]; then
     echo "::error::project root $PROJECT_ROOT is not a directory" >&2
     exit 2

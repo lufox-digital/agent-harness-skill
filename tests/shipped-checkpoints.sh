@@ -182,6 +182,8 @@ mkdir -p "$WORK/proj-decl/.harness"
 cp "$WORK/d-bad.yml" "$WORK/proj-decl/.harness/checkpoints.yml"
 out=$(bare_run "$WORK/proj" "$WORK/proj-decl"); rc=$?
 check "a declaration in a project root that is not the working directory is an error" 2 "$rc"
+out=$(bare_run "$WORK/proj" ""); rc=$?
+check "an empty project root is an error, not the working directory" 2 "$rc"
 out=$(bare_run "$WORK/proj-decl" "$WORK/proj-decl"); rc=$?
 check "and is read when the script runs there" 1 "$rc"
 
