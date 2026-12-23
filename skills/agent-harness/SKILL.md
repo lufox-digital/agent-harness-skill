@@ -36,7 +36,8 @@ When artefacts are missing, create them from templates:
 | --- | --- | --- |
 | `AGENTS.md` | `templates/AGENTS.md.tmpl` | All |
 | `docs/ARCHITECTURE.md` | `templates/ARCHITECTURE.md.tmpl` | All |
-| `docs/exec-plans/{active,completed}/` | Create directories | All |
+| `docs/exec-plans/active/README.md` | `templates/exec-plans-active-README.md.tmpl` | All |
+| `docs/exec-plans/completed/README.md` | `templates/exec-plans-completed-README.md.tmpl` | All |
 | `.github/workflows/harness-verify.yml` | `templates/harness-verify.yml.tmpl` | GitHub |
 | `.gitlab-ci.yml` (harness-verify job) | `templates/gitlab-ci-harness-verify.yml.tmpl` | GitLab |
 | `.forgejo/workflows/harness-verify.yml` | `templates/forgejo-harness-verify.yml.tmpl` | Forgejo/Gitea |
@@ -58,6 +59,10 @@ or has no workflow directory yet. If the server reads `.gitea/workflows/` or
 never reads `.forgejo/workflows/`; without a workflow directory, create
 `.gitea/workflows/` there. § 2 of `references/enforcement-mechanisms.md` says
 how to tell Forgejo from Gitea.
+
+`AGENTS.md` links to both `docs/exec-plans/` directories. Git stores no empty
+directory, so without the two README files the links are dead in every clone. The CI
+job then fails on GitHub and GitLab and warns on Forgejo and Gitea.
 
 Populate with repo-specific values and preserve unrelated content. Existing
 authorization to update these files remains valid; ask only for a new scope or
