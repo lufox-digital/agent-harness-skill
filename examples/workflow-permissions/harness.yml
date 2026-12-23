@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+# Read by tests/workflow-permissions-gate.sh through --declaration.
+# The ref is the commit whose checkpoints.yaml decides. A changed policy takes
+# effect only after this pin moves to the commit that holds it.
+skills:
+  - repo: lufox-digital/agent-harness-skill
+    ref: 3ceb0f98144e1019531adc69d9ffadffe22c5f47
+    path: examples/workflow-permissions/checkpoints.yaml
+    require_pass: [PERM-01]

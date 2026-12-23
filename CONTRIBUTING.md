@@ -26,6 +26,7 @@ bash tests/shipped-checkpoints.sh
 bash tests/verify-harness-runs.sh
 bash tests/fast-check-parity-checkpoint.sh
 bash tests/ci-checkpoints.sh
+bash tests/workflow-permissions-gate.sh
 pre-commit run --all-files
 ```
 
@@ -49,6 +50,8 @@ All four run on every pull request to `main`.
 - `tests/hook-autosetup-checkpoint.sh` runs the pattern of checkpoint AH-21 from `skills/agent-harness/checkpoints.yaml` with `bash`, as the assessment runner runs a multi-line pattern, and asserts pass or fail for each way of activating the hooks, including the `captainhook/hook-installer` cases of `verify-harness.sh`.
 - `tests/ci-checkpoints.sh` runs checkpoints AH-12 and AH-37 the same way and asserts that they read the CI files by the rules of `verify-harness.sh`: a comment does not count, and the Forgejo workflow directory is chosen by the files git tracks.
 - `tests/fast-check-parity-checkpoint.sh` runs the pattern of checkpoint AH-36 the same way and asserts its verdict when CI runs a fast-check command with and without a hook config that names one. It covers the Python type checker ty, recognised by its command `ty check`, and asserts that "pretty check", "type check" and "safety check" do not count as that command.
+- `tests/workflow-permissions-gate.sh` runs the pinned policy of [examples/workflow-permissions](examples/workflow-permissions/README.md) with the real checkpoint runner, on fixtures and then on this repository's own workflows. It fetches two pinned commits from github.com. It exits 1 when a workflow violates the policy and 2 when nothing was established about the permissions, for example without network access, `yq` or `jq`, or when a workflow is not valid YAML.
+
 The other checks in `verify-harness.sh` (Level 1 and 2 apart from the CI check and the composer script check, drift, the other hook mechanisms, the PR template on GitHub and GitLab) have no test of their own.
 
 ### Reading a failure

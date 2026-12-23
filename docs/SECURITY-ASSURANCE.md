@@ -44,11 +44,11 @@ The skill has no server component, stores no data, and handles no user accounts 
 | A declaration exists but no CI job runs it, or the reverse | `verify-harness.sh` reports both as errors | `verify-harness.sh` (`check_shipped_checkpoints`); `tests/shipped-checkpoints.sh` asserts the severity for all four combinations |
 | A declared skill changes under a repository without a commit there | Each declaration entry requires a `ref`, and the script clones exactly that ref; a commit SHA fixes the content, while a branch or tag name follows wherever that name points at run time | `run-shipped-checkpoints.sh` (entry check, `fetch_repo`) |
 | Temporary clones are left behind | Clones go to a `mktemp -d` directory removed by an `EXIT` trap | `run-shipped-checkpoints.sh` |
-| Shell defects in the scripts | ShellCheck runs in CI on every `*.sh` file at severity `error`, and in the pre-commit hook on every shell script at its default severity `style`; all eight shell files in this repository pass `shellcheck -x -S style` with no finding | `.github/workflows/lint.yml`, `.pre-commit-config.yaml` |
+| Shell defects in the scripts | ShellCheck runs in CI on every `*.sh` file at severity `error`, and in the pre-commit hook on every shell script at its default severity `style`; all shell files in this repository pass `shellcheck -x -S style` with no finding | `.github/workflows/lint.yml`, `.pre-commit-config.yaml` |
 | A secret is committed | Betterleaks scans every push to `main` and every pull request to `main` | `.github/workflows/security.yml` |
 | A vulnerable or malicious dependency is added | Dependency review fails on high or critical vulnerabilities in a pull request; Composer Audit fails on known advisories; Renovate proposes updates | `.github/workflows/security.yml`, `renovate.json` |
 | Insecure code or workflow patterns | Opengrep fails a pull request on the findings the [organisation's static analysis rule](https://github.com/lufox-digital/.github/blob/main/SECURITY.md#static-analysis-sast) makes blocking; zizmor and CodeQL analyse the workflows | `.github/workflows/security.yml` (CodeQL runs as its `codeql` job) |
-| A workflow token is misused | Top-level `permissions: {}`; each job grants only what its reusable workflow needs | `.github/workflows/*.yml` |
+| A workflow token is misused | Top-level `permissions: {}`; each job grants only what its reusable workflow needs | `.github/workflows/*.yml`; `tests/workflow-permissions-gate.sh` fails the required Skill Tests check when a workflow grants a scope that no job names |
 
 ## Secure design principles applied
 
