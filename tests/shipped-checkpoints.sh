@@ -178,6 +178,13 @@ out=$(bare_run "$WORK/proj"); rc=$?
 check "a repository without the default declaration exits 0" 0 "$rc"
 check "and says that it declares nothing" 1 "$(grep -c 'declares no shipped checkpoints' <<<"$out")"
 
+mkdir -p "$WORK/proj-decl/.harness"
+cp "$WORK/d-bad.yml" "$WORK/proj-decl/.harness/checkpoints.yml"
+out=$(bare_run "$WORK/proj" "$WORK/proj-decl"); rc=$?
+check "a declaration in a project root that is not the working directory is an error" 2 "$rc"
+out=$(bare_run "$WORK/proj-decl" "$WORK/proj-decl"); rc=$?
+check "and is read when the script runs there" 1 "$rc"
+
 ENV_ARGS=(HARNESS_CHECKPOINTS_FILE="$WORK/d-absent.yml")
 out=$(bare_run "$WORK/proj"); rc=$?
 check "HARNESS_CHECKPOINTS_FILE naming no file is an error" 2 "$rc"
@@ -203,6 +210,7 @@ out=$(bare_run "$WORK/proj" "$WORK/proj" --declaration "$WORK/d-bad.yml"); rc=$?
 check "a declaration after the project root is a usage error" 2 "$rc"
 out=$(bare_run "$WORK/proj" "--declaration=$WORK/d-bad.yml"); rc=$?
 check "an unknown option is a usage error" 2 "$rc"
+check "and names the option" 1 "$(grep -c '::error::unknown option --declaration=' <<<"$out")"
 out=$(bare_run "$WORK/proj" "$WORK/no-such-root"); rc=$?
 check "a project root that does not exist is an error" 2 "$rc"
 check "and names the project root" 1 "$(grep -c "::error::project root $WORK/no-such-root" <<<"$out")"

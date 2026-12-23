@@ -58,7 +58,9 @@ Runs every checkpoints.yaml named by .harness/checkpoints.yml against the
 project root (default: the working directory).
 
 A declaration named by --declaration or HARNESS_CHECKPOINTS_FILE has to exist
-(exit 2). A repository without the default file declares nothing (exit 0).
+(exit 2). The default is read from the working directory. If neither it nor the
+project root has that file, the repository declares nothing (exit 0). An empty
+HARNESS_CHECKPOINTS_FILE counts as unset.
 
 Environment:
   HARNESS_CHECKPOINTS_FILE  declaration path (default .harness/checkpoints.yml)
@@ -97,6 +99,10 @@ if [[ -z "$DECL" ]]; then
     DECL=".harness/checkpoints.yml"
     # -L as well: -e is false for a dangling link.
     if [[ ! -e "$DECL" && ! -L "$DECL" ]]; then
+        if [[ -e "$PROJECT_ROOT/$DECL" ]]; then
+            echo "::error::$PROJECT_ROOT has a $DECL, but the default is read from the working directory: run the script there or name the file with --declaration" >&2
+            exit 2
+        fi
         echo "No $DECL — this repository declares no shipped checkpoints." >&2
         exit 0
     fi
