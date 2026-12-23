@@ -246,6 +246,14 @@ run_level1() {
 # Level 2 checks — Verified
 # ---------------------------------------------------------------------------
 
+# agents_md_matches <prefix> <value> — print <value> for each match of
+# <prefix><value> in AGENTS.md; both are extended regular expressions without
+# a slash. No PCRE (grep -P): BSD and BusyBox grep reject it, and the checks
+# would then see no links and no commands and pass.
+agents_md_matches() {
+    grep -oE -- "$1$2" "$AGENTS_MD" | sed -E "s/^$1//" || true
+}
+
 # Check that all local file references in AGENTS.md resolve
 check_refs() {
     if [[ ! -f "$AGENTS_MD" ]]; then
@@ -268,7 +276,7 @@ check_refs() {
             warn 2 "Broken reference in AGENTS.md: ${ref} -> ${clean} not found"
             has_broken=true
         fi
-    done < <(grep -oP '\]\(\K[^)]+' "$AGENTS_MD" 2>/dev/null || true)
+    done < <(agents_md_matches '][(]' '[^)]+')
 
     if [[ "$has_broken" == false ]]; then
         pass 2 "All references resolve"
@@ -294,10 +302,10 @@ check_commands() {
                 warn 2 "make ${target}: no matching Makefile target (warning)"
                 has_make_issue=true
             fi
-        done < <(grep -oP '`make\s+\K[a-zA-Z0-9_-]+' "$AGENTS_MD" 2>/dev/null || true)
+        done < <(agents_md_matches '`make[[:space:]]+' '[a-zA-Z0-9_-]+')
         if [[ "$has_make_issue" == false ]]; then
             local make_count
-            make_count=$(grep -oP '`make\s+\K[a-zA-Z0-9_-]+' "$AGENTS_MD" 2>/dev/null | wc -l || true)
+            make_count=$(agents_md_matches '`make[[:space:]]+' '[a-zA-Z0-9_-]+' | wc -l)
             if [[ "$make_count" -gt 0 ]]; then
                 pass 2 "All make targets verified (${make_count} targets)"
             fi
@@ -323,10 +331,10 @@ check_commands() {
                 warn 2 "composer ${script}: no matching composer.json script (warning)"
                 has_composer_issue=true
             fi
-        done < <(grep -oP '`composer\s+\K[a-zA-Z0-9:_-]+' "$AGENTS_MD" 2>/dev/null || true)
+        done < <(agents_md_matches '`composer[[:space:]]+' '[a-zA-Z0-9:_-]+')
         if [[ "$has_composer_issue" == false ]]; then
             local composer_count
-            composer_count=$(grep -oP '`composer\s+\K[a-zA-Z0-9:_-]+' "$AGENTS_MD" 2>/dev/null | wc -l || true)
+            composer_count=$(agents_md_matches '`composer[[:space:]]+' '[a-zA-Z0-9:_-]+' | wc -l)
             if [[ "$composer_count" -gt 0 ]]; then
                 pass 2 "All composer scripts verified (${composer_count} scripts)"
             fi
@@ -342,10 +350,10 @@ check_commands() {
                 warn 2 "npm run ${script}: no matching package.json script (warning)"
                 has_npm_issue=true
             fi
-        done < <(grep -oP '`npm run\s+\K[a-zA-Z0-9:_-]+' "$AGENTS_MD" 2>/dev/null || true)
+        done < <(agents_md_matches '`npm run[[:space:]]+' '[a-zA-Z0-9:_-]+')
         if [[ "$has_npm_issue" == false ]]; then
             local npm_count
-            npm_count=$(grep -oP '`npm run\s+\K[a-zA-Z0-9:_-]+' "$AGENTS_MD" 2>/dev/null | wc -l || true)
+            npm_count=$(agents_md_matches '`npm run[[:space:]]+' '[a-zA-Z0-9:_-]+' | wc -l)
             if [[ "$npm_count" -gt 0 ]]; then
                 pass 2 "All npm scripts verified (${npm_count} scripts)"
             fi
