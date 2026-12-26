@@ -779,7 +779,7 @@ So the execution moves out of the agent's reach. The repository declares which s
 ```yaml
 # .harness/checkpoints.yml
 skills:
-  - repo: netresearch/typo3-docs-skill
+  - repo: lufox-digital/typo3-docs-skill
     ref: v2.19.0
     path: skills/typo3-docs/checkpoints.yaml
 ```
