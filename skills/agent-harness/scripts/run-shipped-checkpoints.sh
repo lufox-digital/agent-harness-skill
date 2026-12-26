@@ -16,7 +16,7 @@
 # a checkpoints.yaml inside it:
 #
 #   skills:
-#     - repo: netresearch/typo3-docs-skill
+#     - repo: lufox-digital/typo3-docs-skill
 #       ref: v2.19.0
 #       path: skills/typo3-docs/checkpoints.yaml
 #

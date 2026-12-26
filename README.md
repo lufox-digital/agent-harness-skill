@@ -54,7 +54,7 @@ composer require netresearch/agent-harness-skill
 ```bash
 npm install --save-dev \
   @netresearch/agent-skill-coordinator \
-  github:netresearch/agent-harness-skill
+  github:lufox-digital/agent-harness-skill
 ```
 
 Requires [@netresearch/agent-skill-coordinator](https://github.com/lufox-digital/node-agent-skill-coordinator), which discovers the skill in `node_modules` and registers it in `AGENTS.md` via a `postinstall` hook. For pnpm, also allowlist the coordinator's postinstall:
