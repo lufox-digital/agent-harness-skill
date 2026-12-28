@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 # SPDX-FileCopyrightText: Lufox Digital GmbH
 name: agent-harness
-description: "Use when making a repository agent-ready, verifying its instruction index, documented commands or harness CI, bootstrapping those artifacts, auditing harness maturity, or integrating delegated-review evidence with execution and merge controls. Not for a standalone code review or a small content edit without harness changes."
+description: "Use when making a repository agent-ready, verifying its instruction index, documented commands or harness CI, bootstrapping those artifacts, auditing harness maturity, integrating delegated-review evidence with execution and merge controls, writing a brief for a subagent, running agents or Workflows in parallel, or asking a project's owner a design question. Not for a standalone code review or a small content edit without harness changes."
 license: "(MIT AND CC-BY-SA-4.0). See LICENSE-MIT and LICENSE-CC-BY-SA-4.0"
 compatibility: "Requires Bash, Read, Write, Edit, Glob, Grep tools"
 metadata:
@@ -17,6 +17,10 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/*) Bash(git:*) Bash(make:*) Read
 The agent harness makes a repo agent-ready with self-sustaining enforcement. This skill **installs** it; CI, hooks, and conventions then enforce it.
 
 ## Modes
+
+For a brief, a parallel run or a question to an owner, read
+`references/delegated-work.md`. When the request asks for nothing else, skip the
+modes.
 
 ### 1. Verify (primary)
 
@@ -116,7 +120,9 @@ or missing results leave verification incomplete. See
 - **Bound delegated work.** Use focused specialists for independent risks within
   one task budget. Delegation cannot broaden permissions or count as a human's
   approval. Reuse valid evidence for the same revision/property; rerun affected
-  checks when either changes.
+  checks when either changes. Before you write a brief, start a second
+  run or ask a project's owner a design question, read
+  `references/delegated-work.md`.
 - **Does not own learning.** Session retrospection, outcome review, and constitutional audits are delegated to `retro-skill`. The harness verifies integration points exist (AH-22, AH-23) but does not invoke retro at runtime.
 
 ## Maturity Levels
@@ -136,3 +142,4 @@ See `references/maturity-levels.md` for the full breakdown.
 - `references/agent-first-architecture.md` -- Legibility, layered deps, agent-first tech
 - `references/enforcement-mechanisms.md` -- 12-mechanism table (CI, hooks, protection, drift, shipped checkpoints)
 - `references/skill-integration-map.md` -- Skill routing map + integration contracts with companion skills
+- `references/delegated-work.md` -- Briefs for subagents, items of a running Workflow, questions to a project's owner

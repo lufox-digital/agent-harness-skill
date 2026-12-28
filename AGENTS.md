@@ -11,7 +11,7 @@ Agent skill for bootstrapping, verifying, and enforcing agent-harness infrastruc
 - [skills/agent-harness/checkpoints.yaml](skills/agent-harness/checkpoints.yaml) — Mechanical and LLM checkpoints
 - [skills/agent-harness/scripts/verify-harness.sh](skills/agent-harness/scripts/verify-harness.sh) — Standalone verification script
 - [skills/agent-harness/scripts/run-shipped-checkpoints.sh](skills/agent-harness/scripts/run-shipped-checkpoints.sh) — Runs the checkpoints declared in `.harness/checkpoints.yml`
-- [skills/agent-harness/references/](skills/agent-harness/references/) — Maturity levels, skill integration map, enforcement mechanisms, ADRs
+- [skills/agent-harness/references/](skills/agent-harness/references/) — Maturity levels, skill integration map, enforcement mechanisms, delegated work, ADRs
 - [skills/agent-harness/templates/](skills/agent-harness/templates/) — Files the bootstrap mode copies into a repository
 - [skills/agent-harness/evals/](skills/agent-harness/evals/) — Review-integration text regressions and labelled selection queries; not proof of live model behavior
 - [tests/](tests/) — Tests that execute the two scripts and checkpoints AH-21 and AH-36, a bootstrap that is verified in a clone, and the gate for this repository's workflow permissions

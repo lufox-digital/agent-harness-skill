@@ -3,6 +3,8 @@
   {"query":"Audit whether our harness declaration is actually connected to a required CI job.","should_trigger":true},
   {"query":"Review the integration contract between an automated reviewer, execution evidence and our merge gate.","should_trigger":true},
   {"query":"Check which project rules and supporting resources reach our delegated review workers.","should_trigger":true},
+  {"query":"Write the brief for a subagent that implements this fix in another repository.","should_trigger":true},
+  {"query":"Start a second workflow over the items that the running one has not reached yet.","should_trigger":true},
   {"query":"Find the logic bug in this standalone sorting function.","should_trigger":false},
   {"query":"Rewrite these release notes for clarity without changing project configuration.","should_trigger":false},
   {"query":"Explain the difference between a unit test and an integration test.","should_trigger":false},
