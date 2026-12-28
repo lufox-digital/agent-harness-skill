@@ -71,8 +71,12 @@ an enforcement mechanism.
 Choose focused reviewers for independently checkable risks and share one task
 budget rather than opening a loop for every skill. Reuse a result only for the
 same object/property, deduplicate findings, and re-review the repair delta plus
-affected contracts. After three repair/review rounds, leave unresolved work
-explicit; another skill must not reset the budget. A broader review needs a
+affected contracts. The loop ends with the first round without a finding, or
+after two rounds in a row that find only edge cases; then name what is
+unresolved. A text or patch for people outside the organisation needs two clean
+rounds. The full rule is in the git-workflow skill:
+[end of a review loop](https://github.com/lufox-digital/git-workflow-skill/blob/main/skills/git-workflow/references/pull-request-workflow.md#review-until-no-new-findings-needs-a-bounded-finding-criterion-from-round-one).
+Another skill must not reset the budget. A broader review needs a
 concrete reason such as changed context, not a fixed agent count.
 
 A delta round is cheaper than a full round, but it has a floor. A new agent
