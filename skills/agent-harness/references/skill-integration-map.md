@@ -75,6 +75,27 @@ affected contracts. After three repair/review rounds, leave unresolved work
 explicit; another skill must not reset the budget. A broader review needs a
 concrete reason such as changed context, not a fixed agent count.
 
+A delta round is cheaper than a full round, but it has a floor. A new agent
+starts with the instructions and tool definitions of the installation in its
+context: about 110,000 tokens in one session on 2026-12-28. Summed over all
+turns, four rounds over a whole design text read 2.1 to 3.0 million tokens, and
+two rounds limited to its last corrections read 1.3 and 1.4 million. So collect
+the corrections and start one round for them, instead of one round for each
+correction. Do not compare rounds by the token count in Claude Code's completion
+notice: it is about the size of the last context, so it showed 238,000 to 302,000 for
+all six rounds. A limit on tool calls in the brief binds only the calls that the
+agent issues itself. It does not cover commands and file reads inside a script:
+eight rounds with limits of 20 to 45 calls issued 14 to 25 calls, and their
+completion notices counted 48 to 158. So bound the scope as well: name the
+changed sections and files, the contracts they affect, and the severity below
+which nothing is reported.
+
+A corrected sentence that a reviewer proposes is a new claim. Check it against
+the code before it goes into the text, for each case the sentence covers. In the
+same session, the only finding of one round was a sentence taken from the
+previous reviewer's proposal without that check: it held for an existing record
+and was wrong for a new one.
+
 Feed confirmed, false-positive, intentional and deferred dispositions back into
 the assessment calibration ledger, including later defects missed by a clean
 review. Re-evaluate model, prompt, tool and harness changes on matched isolated
