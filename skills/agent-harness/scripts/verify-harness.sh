@@ -54,7 +54,7 @@ Options:
   --platform=P      Target platform: github, gitlab or forgejo (auto-detected
                     from CI environment or git remote URL if not specified)
   --level=N         Only check up to level N (1, 2, or 3; default: all)
-  --check=NAME      Run single check category: refs, commands, drift, structure
+  --check=NAME      Run single check category: refs, commands, drift, adr, structure
   --status          Show current maturity level summary only
   --help            Show this help message
 
@@ -821,10 +821,91 @@ check_drift() {
     fi
 }
 
+# Decision records of the repository: numbered Markdown or reST files directly
+# in a directory named adr, adrs or decisions. Copies that belong to somebody
+# else, fixtures and templates are no decisions of this repository.
+adr_files() {
+    {
+        if git rev-parse --is-inside-work-tree &>/dev/null; then
+            git -c core.quotepath=false ls-files --cached --others --exclude-standard
+        else
+            find . -type f -not -path './.git/*' | sed 's|^\./||'
+        fi
+    } | grep -iE '(^|/)(adrs?|decisions)/(adr[-_]?)?[0-9]{3,4}[^/]*\.(md|rst)$' \
+        | grep -ivE '(^|/)(vendor|node_modules|tests?|fixtures|examples?|templates?)/|/(adr[-_]?)?0{3,4}[-_][^/]*template[^/]*$' \
+        | sort -u || true
+}
+
+# Each decision record has a row in the index of its directory. Without it a
+# reader has to open every record to find the decision about a subject, and
+# proposes again what the project already decided. A warning, never an error.
+check_adr_index() {
+    local file dir name doc index count base complete=true
+    local -a dirs=() names=()
+    local -A total=() index_of=() text_of=() missing=()
+    while IFS= read -r file; do
+        # git lists a tracked file that was deleted from the working tree.
+        [[ -f "$file" ]] || continue
+        # A record always stands in a directory, see adr_files.
+        dir="${file%/*}"
+        name="${file##*/}"
+        if [[ -z "${total[$dir]:-}" ]]; then
+            dirs+=("$dir")
+            total[$dir]=0
+            # The index is README.md, index.md, AGENTS.md or Index.rst. A long
+            # list can stand in a further document next to it, so every
+            # document that is no record and no template counts.
+            for doc in "$dir"/README.md "$dir"/[Ii]ndex.* "$dir"/*.md "$dir"/*.rst; do
+                [[ -f "$doc" ]] || continue
+                # A line break in a name would start a new line of the report,
+                # and in GitHub Actions a new workflow command.
+                [[ "$doc" == *[[:cntrl:]]* ]] && continue
+                base="${doc##*/}"
+                [[ "${base,,}" =~ ^(adr[-_]?)?[0-9]{3,4} ]] && continue
+                [[ "${base,,}" == *template* ]] && continue
+                [[ -n "${index_of[$dir]:-}" ]] || index_of[$dir]="$doc"
+                text_of[$dir]+="$(<"$doc")"
+            done
+        fi
+        # An arithmetic expression would run a command in the subscript, and the
+        # name of a directory is input from the assessed repository.
+        count="${total[$dir]}"
+        total[$dir]=$(( count + 1 ))
+        # A toctree in reST names a document without its extension, or takes
+        # all of them with a glob.
+        if [[ "$name" == *.rst ]]; then
+            [[ "${text_of[$dir]:-}" == *":glob:"* ]] && continue
+            name="${name%.rst}"
+        fi
+        [[ "${text_of[$dir]:-}" == *"$name"* ]] || missing[$dir]+="${name} "
+    done < <(adr_files)
+
+    if (( ${#dirs[@]} == 0 )); then
+        pass 3 "Decision record index: no decision records"
+        return
+    fi
+    for dir in "${dirs[@]}"; do
+        index="${index_of[$dir]:-}"
+        [[ -n "${missing[$dir]:-}" ]] || continue
+        complete=false
+        if [[ -z "$index" ]]; then
+            warn 3 "${dir}/ has ${total[$dir]} decision record(s) and no README.md that lists them" "$dir"
+            continue
+        fi
+        # File names of records hold no space; five of them show the pattern.
+        read -ra names <<<"${missing[$dir]}"
+        warn 3 "${index} has no row for ${#names[@]} of ${total[$dir]} decision record(s): ${names[*]:0:5}$( (( ${#names[@]} > 5 )) && echo ' ...' )" "$index"
+    done
+    if [[ "$complete" == true ]]; then
+        pass 3 "Every decision record has a row in its index"
+    fi
+}
+
 run_level3() {
     check_hooks_autosetup
     check_shipped_checkpoints
     check_pr_template
+    check_adr_index
     check_drift
 }
 
@@ -1009,6 +1090,7 @@ main() {
             refs)       check_refs ;;
             commands)   check_commands ;;
             drift)      check_drift ;;
+            adr)        check_adr_index ;;
             structure)
                 check_agents_md_exists
                 check_docs_exists
@@ -1018,7 +1100,7 @@ main() {
                 ;;
             *)
                 echo "Unknown check: ${SINGLE_CHECK}" >&2
-                echo "Valid checks: refs, commands, drift, structure" >&2
+                echo "Valid checks: refs, commands, drift, adr, structure" >&2
                 exit 1
                 ;;
         esac

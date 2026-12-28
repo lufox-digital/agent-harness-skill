@@ -58,6 +58,22 @@ Practical implications:
 
 This is not a license to NIH everything. It is a deliberate trade-off: pay implementation cost once to get reliable agent behaviour forever after.
 
+## Decision Records an Agent Can Find
+
+An agent that reads only the issue proposes again what the project already decided and built. Three rules make a decision findable:
+
+- **The directory of the decision records has a `README.md` with one row for each record:** the link, the title, the status, and when to read it. An `index.md`, an `AGENTS.md` or the `Index.rst` of a TYPO3 manual does the same job.
+- **A new record adds its row in the same commit.** It names each older record whose consequence it changes, and a test checks that consequence.
+- **Search before you propose.** Before you propose a change of behaviour, or report that something is missing, search the records and the code for the subject. Link the decision you find, or say what you searched.
+
+```markdown
+| Record | Title | Status | Read it before you change |
+|---|---|---|---|
+| [0001](0001-trailing-slash-urls.md) | Keep the trailing slash in URLs | accepted | routes, redirects, canonical links |
+```
+
+`verify-harness.sh` warns when a numbered record in a directory named `adr`, `adrs` or `decisions` has no row. It reads file names only: whether the status and the last column are right stays the work of a review.
+
 ## How These Relate to the Four Functions
 
 | Concept | Function | Where it lives |
@@ -65,5 +81,6 @@ This is not a license to NIH everything. It is a deliberate trade-off: pay imple
 | Application legibility | Inform + Verify | Dev-environment scripts, observability tooling, Makefile targets |
 | Layered dependency model | Constrain | `docs/ARCHITECTURE.md` + custom linter |
 | Boring technology choices | Constrain | Dependency policy in AGENTS.md, ADRs documenting reimplementation decisions |
+| Findable decision records | Inform + Verify | `docs/adr/README.md`, checked by `verify-harness.sh` |
 
 These reinforce one another: a layered architecture composed of opaque libraries is no architecture at all, and legibility without constraint just shows the agent more chaos.

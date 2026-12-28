@@ -531,6 +531,75 @@ for path in "$PATH" "$WORK/no-pcre:$PATH"; do
         "$(grep -cE '(make nope|composer lint|npm run nope): no matching' <<<"$out")"
 done
 
+# A decision record without a row in the index of its directory is a warning.
+adr_line() { # adr_line <dir> -> "<exit code>|<finding>"
+    local out rc=0
+    out=$(verify_in "$1" PLATFORM=github -- --check=adr) || rc=$?
+    printf '%s|%s\n' "$rc" "$(grep -iE 'decision record' <<<"$out")"
+}
+ALL_ROWS="0|  ✓ Every decision record has a row in its index"
+r=$(mk_plain adr-none)
+check "a repository without decision records passes" \
+    "0|  ✓ Decision record index: no decision records" "$(adr_line "$r")"
+mkdir -p "$r/docs/adr/templates" "$r/vendor/x/docs/adr" "$r/tests/docs/adr"
+touch "$r/docs/adr/0000-template.md" "$r/docs/adr/templates/0001-a.md" \
+    "$r/vendor/x/docs/adr/0001-a.md" "$r/tests/docs/adr/0001-a.md"
+check "templates, vendor copies and fixtures are no decision records" \
+    "0|  ✓ Decision record index: no decision records" "$(adr_line "$r")"
+r=$(mk_plain adr-index)
+mkdir -p "$r/docs/adr"
+touch "$r/docs/adr/0001-first.md" "$r/docs/adr/ADR-002-second.md"
+check "records without an index are one warning" \
+    "2|  ! docs/adr/ has 2 decision record(s) and no README.md that lists them" "$(adr_line "$r")"
+printf '| [1](0001-first.md) | First | accepted |\n' > "$r/docs/adr/README.md"
+check "a record without a row is named" \
+    "2|  ! docs/adr/README.md has no row for 1 of 2 decision record(s): ADR-002-second.md" "$(adr_line "$r")"
+printf '| [2](ADR-002-second.md) | Second | accepted |\n' >> "$r/docs/adr/README.md"
+check "a row for each record passes" "$ALL_ROWS" "$(adr_line "$r")"
+git -C "$r" add docs
+rm "$r/docs/adr/ADR-002-second.md"
+printf '| [1](0001-first.md) | First | accepted |\n' > "$r/docs/adr/README.md"
+check "a deleted record that git still tracks needs no row" "$ALL_ROWS" "$(adr_line "$r")"
+r=$(mk_plain adr-about-templates)
+mkdir -p "$r/docs/adr" "$r/packages/site-template/docs/adr"
+touch "$r/docs/adr/0005-template-engine.md" "$r/packages/site-template/docs/adr/0001-first.md"
+printf '# Decisions\n' > "$r/docs/adr/README.md"
+printf '| [1](0001-first.md) | First | accepted |\n' > "$r/packages/site-template/docs/adr/README.md"
+check "a record about templates counts, and so does an index below a template package" \
+    "2|  ! docs/adr/README.md has no row for 1 of 1 decision record(s): 0005-template-engine.md" "$(adr_line "$r")"
+r=$(mk_plain adr-many)
+mkdir -p "$r/docs/decisions"
+for n in 1 2 3 4 5 6 7; do touch "$r/docs/decisions/000$n-x.md"; done
+printf '# Decisions\n' > "$r/docs/decisions/index.md"
+check "the finding names five records and the count" \
+    "2|  ! docs/decisions/index.md has no row for 7 of 7 decision record(s): 0001-x.md 0002-x.md 0003-x.md 0004-x.md 0005-x.md ..." "$(adr_line "$r")"
+r=$(mk_plain adr-typo3)
+mkdir -p "$r/Documentation/Adr"
+touch "$r/Documentation/Adr/Adr001First.rst" "$r/Documentation/Adr/Adr002Second.rst"
+printf '.. toctree::\n\n   Adr001First\n' > "$r/Documentation/Adr/Index.rst"
+check "a toctree names a record without its extension" \
+    "2|  ! Documentation/Adr/Index.rst has no row for 1 of 2 decision record(s): Adr002Second" "$(adr_line "$r")"
+printf '.. toctree::\n\n   Adr002Second\n' > "$r/Documentation/Adr/AllRecords.rst"
+check "a further document in the directory can hold the row" "$ALL_ROWS" "$(adr_line "$r")"
+rm "$r/Documentation/Adr/AllRecords.rst"
+printf '.. toctree::\n   :glob:\n\n   *\n' > "$r/Documentation/Adr/Index.rst"
+check "a toctree with a glob lists every record" "$ALL_ROWS" "$(adr_line "$r")"
+r=$(mk_plain adr-hostile-names)
+mkdir -p "$r/x\$(touch PLANTED)/adr" "$r/docs/adr"
+touch "$r/x\$(touch PLANTED)/adr/0001-first.md" "$r/docs/adr/0001-first.md" \
+    "$r/docs/adr/a"$'\n'"::error::planted.md"
+# Bash before 5.2 expands a subscript again in an arithmetic expression.
+# BASH_COMPAT brings that back, so the case also fails on a newer bash.
+out=$(cd "$r" && env "${CI_VARS[@]}" BASH_COMPAT=5.1 PLATFORM=github \
+    bash "$VERIFY" --check=adr --format=github 2>&1)
+check "a directory name is never run as a command" "" "$(find "$r" -name PLANTED)"
+check "a line break in a file name starts no workflow command" 0 "$(grep -c '^::error' <<<"$out")"
+check "both directories are reported" 2 "$(grep -c '^::warning' <<<"$out")"
+r="$WORK/adr-no-git"
+mkdir -p "$r/docs/adr" && touch "$r/docs/adr/0001-first.md"
+check "outside a git work tree the files on disk decide" \
+    "2|  ! docs/adr/ has 1 decision record(s) and no README.md that lists them" "$(adr_line "$r")"
+
 echo
 if [[ "$fail" -eq 0 ]]; then
     echo "All verify-harness tests passed"

@@ -131,7 +131,7 @@ or missing results leave verification incomplete. See
 
 **Level 2 -- Verified:** CI enforces harness integrity, AGENTS.md references resolve, commands match Makefile/scripts, ARCHITECTURE.md exists.
 
-**Level 3 -- Enforced:** Branch protection requires harness CI, git hooks auto-activate, PR template includes checklist, drift detection on push.
+**Level 3 -- Enforced:** Branch protection requires harness CI, git hooks auto-activate, PR template includes checklist, decision records are indexed, drift detection on push.
 
 See `references/maturity-levels.md` for the full breakdown.
 
@@ -139,7 +139,7 @@ See `references/maturity-levels.md` for the full breakdown.
 
 - `references/maturity-levels.md` -- Maturity criteria and progression
 - `references/harness-engineering-overview.md` -- Theory: four functions, patterns
-- `references/agent-first-architecture.md` -- Legibility, layered deps, agent-first tech
+- `references/agent-first-architecture.md` -- Legibility, layered deps, agent-first tech, index of decision records (ADRs)
 - `references/enforcement-mechanisms.md` -- 12-mechanism table (CI, hooks, protection, drift, shipped checkpoints)
 - `references/skill-integration-map.md` -- Skill routing map + integration contracts with companion skills
 - `references/delegated-work.md` -- Briefs for subagents, items of a running Workflow, questions to a project's owner
