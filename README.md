@@ -141,6 +141,7 @@ bash scripts/verify-harness.sh  # auto-detects GitHub Actions format
 - harness-verify is a required check
 - Git hooks auto-activate on clone
 - PR template includes harness checklist
+- Each decision record has a row in the index of its directory
 - Drift detection active
 
 See [maturity-levels.md](skills/agent-harness/references/maturity-levels.md) for details.

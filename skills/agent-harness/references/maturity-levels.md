@@ -177,6 +177,7 @@ All of Level 2, plus:
 | AH-34 | Mutation testing configuration exists | Info |
 | AH-35 | Code coverage configuration exists | Info |
 | -- | Assessment checkpoints pass for all applicable skills | Warning |
+| -- | Each decision record has a row in the index of its directory (see `references/agent-first-architecture.md`, "Decision Records an Agent Can Find"); a repository without records passes | Warning |
 | -- | Drift detection: structural file changes trigger warnings if AGENTS.md is not also updated | Warning |
 
 ### What it gives you
@@ -247,6 +248,7 @@ Level 2 -- Verified
 Level 3 -- Enforced
   ✓ Git hooks auto-setup via .envrc
   ✓ PR template exists (repo-level)
+  ✓ Every decision record has a row in its index
   ✓ No drift detected
 
 Summary: Level 3 COMPLETE | 0 error(s), 0 warning(s)
