@@ -18,6 +18,8 @@ design question.
   brief. If the repository forbids one of them, ask for the other one only. When
   signing fails, for example without a key, the agent reports it and does not
   commit without the signature.
+- **Say in which form the result comes back.** A short report comes back as text.
+  A long one goes into a file, and the report names its path.
 - **Carry corrections forward.** When an agent reports that its brief was wrong,
   for example about a path or a command, put the correction into every later
   brief for that repository.
