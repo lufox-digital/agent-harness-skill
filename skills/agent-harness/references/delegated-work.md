@@ -7,6 +7,31 @@ Read this before you write a brief for a subagent, before you start an agent or 
 Workflow beside one that is running, and before you ask the owner of a project a
 design question.
 
+## Contents
+
+- [Every brief](#every-brief)
+- [A brief for an agent that writes code](#a-brief-for-an-agent-that-writes-code)
+- [A brief for a review or an evaluation](#a-brief-for-a-review-or-an-evaluation)
+- [What an agent changes in the repository](#what-an-agent-changes-in-the-repository)
+- [Waiting inside a subagent](#waiting-inside-a-subagent)
+- [Agents that run in parallel](#agents-that-run-in-parallel)
+- [After a usage limit ended the agents](#after-a-usage-limit-ended-the-agents)
+- [Items that a running Workflow still has in its list](#items-that-a-running-workflow-still-has-in-its-list)
+- [Questions to the owner of a project](#questions-to-the-owner-of-a-project)
+
+## Every brief
+
+- **Check what the brief asserts.** The agent follows each path, heading and command
+  literally, also a wrong one. Check first what exists only on your own branch. Ask
+  the agent to report every contradiction, and believe the report.
+- **Give a state as a command, not as a value.** What was merged since the last tag
+  changes while the agent works, so the brief holds the command that reads it.
+- **For a procedure that a skill describes, name the completion check of that skill**
+  as the acceptance criterion. Add no steps of your own that the skill regulates
+  differently.
+- **Say in which form the result comes back.** A short report comes back as text.
+  A long one goes into a file, and the report names its path.
+
 ## A brief for an agent that writes code
 
 - **Name each owning skill by its name**, for example "Load the skill
@@ -18,11 +43,108 @@ design question.
   brief. If the repository forbids one of them, ask for the other one only. When
   signing fails, for example without a key, the agent reports it and does not
   commit without the signature.
-- **Say in which form the result comes back.** A short report comes back as text.
-  A long one goes into a file, and the report names its path.
 - **Carry corrections forward.** When an agent reports that its brief was wrong,
   for example about a path or a command, put the correction into every later
   brief for that repository.
+
+## A brief for a review or an evaluation
+
+- **Name the question and the limits, never the conclusion.** Add "if the premise is
+  wrong, say so". When the result confirms your view without any objection, read your
+  own brief again for a hint in that direction.
+- **Name the conditions that end the work,** for example "stop and report if somebody
+  already asked for this" or "if the rules of the repository forbid it". The agent
+  checks them first.
+- **For a plan, the default verdict is "refuted".** Use a fresh agent and concrete
+  questions: which caller breaks, on which installation is the result worse, can it
+  block a request, does anything read the new value? Then check the claims of that
+  agent too.
+- **Split a large review by subject,** for example tests, security, language,
+  documentation, conformance and CI, when the risks are independent. Merge the
+  findings by severity in the main session.
+- **A verifier that failed refuted nothing.** When every verifier of a finding ended
+  with an error or at a rate limit, the finding is unknown and gets a new check. Log
+  how many findings had no working verifier.
+
+## What an agent changes in the repository
+
+- Run `git status` after every agent, also after one that was only supposed to read.
+  An edit that you did not make is suspect until you checked it. A "clean" or "done"
+  from before the run is no longer valid.
+- An order to design something does not stop an agent from writing files. Say in the
+  brief that it writes and commits nothing, or treat the worktree as unknown
+  afterwards.
+- Several agents that change files in one worktree mix their changes in the commits.
+  Give each one its own worktree, or let each one add only its own files by name.
+  Check the final commit yourself.
+
+## Waiting inside a subagent
+
+A subagent whose turn has ended wakes up only for a message. In Claude Code 2.1.330 a
+Bash call of more than 180 seconds moves to the background, and neither its end nor a
+`Monitor` wakes the subagent (measured on 2026-11-22, anthropics/claude-code#88423).
+
+- Tell an agent that builds, or that waits for CI or a queue, to wait in repeated
+  foreground calls of at most 170 seconds each (`timeout 170 …`), and never to end
+  its turn on a background notice.
+- Name the handover: who gets the ticket, with which status, label and assignee.
+- An agent that waits for an answer from you does the opposite. It ends its turn,
+  because your message resumes it.
+- When an agent ends with a text such as "waiting for the build", send it a message to
+  go on. An agent that finished its work gets no message: that would start it again at
+  full cost.
+- Start an agent without a name when you may have to correct it. A message reaches an
+  unnamed agent at its next tool call. It reaches a named one only at the end of its
+  turn (73 of 73 measured cases).
+- Two status messages in a row without content mean that the agent is stuck. Do the
+  work yourself, and say that the independent review did not happen.
+
+## Agents that run in parallel
+
+- **Start about three at a time.** A larger group can meet a short-term limit of the
+  server (`Server is temporarily limiting requests`), which then ends most of it. In a
+  Workflow, with `tasks` as a list of functions:
+
+  ```js
+  const results = []
+  for (let i = 0; i < tasks.length; i += 3)
+    results.push(...await parallel(tasks.slice(i, i + 3)))
+  ```
+
+  Stop a Workflow in which every agent meets that limit. For a review or a research,
+  one agent after the other is enough, and you check each result yourself.
+- **Check every result.** An agent that died returns `null`. When an expensive run died
+  as a whole, do the work in the main session instead of a repeat. This also holds for
+  the short-term limit of the server. The usage limit of the account is the exception:
+  see the next section.
+- **Use a script, not agents, for a large mechanical change,** with the real check
+  from the first file on.
+- **Separate what they share.** Each agent that starts a server or a browser gets its
+  own port and its own profile directory, both named in the brief. A directory of its
+  own does not separate ports.
+- **Hand out numbers in advance.** Two agents that each take the next number of a
+  decision record or a migration take the same one. Give each brief its own range,
+  and search the other open branches before the push. A number made from the date and
+  time avoids this.
+- **Hand out the targets in advance.** Each repository stands in the list of exactly
+  one agent. Before an agent opens a pull request or a merge request, it lists the
+  open ones of this account there. On 2026-11-26 two agents opened the same change in
+  five repositories.
+- **Read `args` of a Workflow defensively.** They can arrive as text:
+  `const a = typeof args === "string" ? JSON.parse(args) : args`.
+- **Read by its id only the output of a background command that you started.** Never
+  read the output file of a subagent or the whole task directory. The file of a
+  subagent is its complete transcript, and its result comes with the notice that it
+  finished. To see whether an agent still runs, read the task list.
+
+## After a usage limit ended the agents
+
+Start a fresh agent, on another model if necessary. It reads the state from the forge
+and not from memory. A pull request or a commit belongs to the interrupted work when
+the progress log names its branch or its address. So let each agent write one line
+into that log for every repository it finished, and keep the log outside the
+temporary directory of the session. After a session limit, resume a Workflow with
+`Workflow({scriptPath, resumeFromRunId})`.
 
 ## Items that a running Workflow still has in its list
 
