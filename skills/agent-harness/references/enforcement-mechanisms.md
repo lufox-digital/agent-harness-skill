@@ -195,6 +195,37 @@ the rule it qualifies — rather than shipping an approximation that reads as
 coverage. Note what was tried and what it broke, so the next reader re-opens the
 question with the measurement rather than the intuition.
 
+**A rule with two directions needs a test for each one.** A test that only checks the
+refusal passes for a rule that refuses everything. Test also what the rule allows. A
+mutation that turns the suite red proves only the half that the assertions cover.
+
+**Two layers count as two only for the case that the first one misses.** Build exactly
+that input as a test, and run the second layer on it. If the second layer misses it
+too, the case is not guarded. Then decide: refuse the case, or demand an explicit
+opt-in. When both cost more false rejects than the case is worth, record the gap in the
+checker, as above. A sentence in the changelog is no guard.
+
+**A relaxed check is blind to the accident that looks like the allowed variant.** When
+you accept a reordered list or a narrower version range, write into the test what it no
+longer detects. If that accident matters, add a second check elsewhere. Do not report
+the relaxed check as covering it.
+
+**A test for a finding reads the severity, not the wording.** A change from `fail` to
+`pass` with the same text passes a search for the text. Read the annotation
+(`::error`, `::warning`), an exit code of its own or a JSON field. Pass the output
+format explicitly (`--format=…`), because a tool can choose another one inside CI.
+
+**The same number in two places is not always the same rule.** A minimum, a maximum and
+an exact value are three kinds of limit. `MIN_LENGTH: "12"` for a chosen password and
+`length = 12` for a generated one do not contradict each other. Before you call two
+values drifted, ask what each one refuses.
+
+**Name the reader before you add a declaration.** A required argument, an interface, a
+configuration key or a column that nothing reads creates false trust. Without a reader,
+delete it from the specification. Before you remove a library function because nothing
+calls it, search the consuming repositories for code that does the same work by hand:
+that code is a reader too.
+
 ## Mechanism Summary
 
 | # | Mechanism | Triggers | Affects | Strength |

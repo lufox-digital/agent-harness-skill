@@ -74,6 +74,17 @@ An agent that reads only the issue proposes again what the project already decid
 
 `verify-harness.sh` warns when a numbered record in a directory named `adr`, `adrs` or `decisions` has no row. It reads file names only: whether the status and the last column are right stays the work of a review.
 
+## A Format for Knowledge Files
+
+When a repository has no convention of its own for design documents, reference pages
+and other knowledge files, use the [Open Knowledge Format](https://okf.md/spec/): one
+concept per Markdown file, with `type` as the only required field in the frontmatter,
+and an `index.md` for each directory that lists the concepts with one line each. Only
+the `index.md` at the root may have frontmatter: `okf_version`, `title`,
+`description` and `license`. Keep
+fields that you do not know. The format does not fit streams, logs, metrics or data
+that programs exchange.
+
 ## How These Relate to the Four Functions
 
 | Concept | Function | Where it lives |
