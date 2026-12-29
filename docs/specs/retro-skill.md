@@ -7,7 +7,7 @@ The retro-skill specification was written in this repository in May 2026,
 before `netresearch/retro-skill` existed. It moved with the implementation and
 is maintained there:
 
-**[netresearch/retro-skill — `docs/specs/retro-skill.md`](https://github.com/netresearch/retro-skill/blob/main/docs/specs/retro-skill.md)**
+**[lufox-digital/retro-skill — `docs/specs/retro-skill.md`](https://github.com/lufox-digital/retro-skill/blob/main/docs/specs/retro-skill.md)**
 
 The copy that used to sit here was the pre-July-2026 version. It still claimed
 to be the canonical contract while describing six destinations instead of the
