@@ -52,6 +52,18 @@ design question.
 - **Name the question and the limits, never the conclusion.** Add "if the premise is
   wrong, say so". When the result confirms your view without any objection, read your
   own brief again for a hint in that direction.
+- **Name the commit to test, and ask for it in the result.** The reviewer makes a new
+  worktree of its own at that commit and runs the code from there. The report holds the
+  output of `git rev-parse HEAD` and the path of the code that each test script imported,
+  because a script from an earlier round can still import an old copy. For changes that are
+  not committed, name the worktree, `git diff HEAD` and each new file from
+  `git status --short --untracked-files=all`, because `git diff` does not show untracked
+  files.
+- **Name the scratch directory, and let the agent delete its own copies at the end.** In a
+  temporary directory in memory (`df -T <directory>` shows `tmpfs`) every copy of a
+  repository uses memory of the whole computer: on 2026-12-31 the copies of several reviews
+  held 1.1 GB. When its inodes are used up, no new file can be created there, and tools
+  that need a temporary file fail.
 - **Name the conditions that end the work,** for example "stop and report if somebody
   already asked for this" or "if the rules of the repository forbid it". The agent
   checks them first.
