@@ -141,7 +141,7 @@ def totals(events):
     }
 
 
-def journal(args, now):
+def journal(args):
     path = args.state
     if path.resolve().is_relative_to(Path.cwd().resolve()) or any(
         (parent / ".git").is_file() or (parent / ".git" / "HEAD").exists()
@@ -155,6 +155,7 @@ def journal(args, now):
         "r+",
     ) as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        now = time.time()
         if args.command == "init":
             if path.exists():
                 raise ValueError("task already exists")
@@ -452,7 +453,7 @@ def main():
             if read(path) != {"schema_version": 1} or path.stat().st_mode & 0o077:
                 raise ValueError("private storage unavailable")
             return {"private_storage": True}
-    return journal(args, time.time())
+    return journal(args)
 
 
 if __name__ == "__main__":

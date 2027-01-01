@@ -110,6 +110,19 @@ class JournalTests(Fixture):
         self.call(SCRIPTS / "execution-state.py", "validate", self.state)
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
 
+    def test_concurrent_writers(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.event("init")
+
+        def update(idx):
+            return self.event("transition", "--decision", str(idx))
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            list(executor.map(update, range(6)))
+        decisions = self.event("resume")["record"]["decisions"]
+        self.assertEqual(sorted(decisions), ["0", "1", "2", "3", "4", "5", "D1"])
+
     def test_preflight(self):
         requirements = self.root / "requirements"
         requirements.write_text(
