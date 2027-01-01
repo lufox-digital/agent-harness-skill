@@ -84,7 +84,8 @@ design question.
 
 ### A brief for a literal reader
 
-A text that agents follow gets one reader without your context before it goes out. Give
+A text that agents follow gets one reader without your context before it goes out. The
+brief of that reader needs no reader of its own. Give
 the reader the text, the repository and its tests, and nothing about what you meant.
 Ask for these five points:
 
