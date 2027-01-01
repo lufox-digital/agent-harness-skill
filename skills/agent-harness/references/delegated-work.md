@@ -52,6 +52,10 @@ design question.
 - **Name the question and the limits, never the conclusion.** Add "if the premise is
   wrong, say so". When the result confirms your view without any objection, read your
   own brief again for a hint in that direction.
+- **Ask what the change can remove, stop or overwrite, and whose it is.** For each
+  clean-up (a `finally`, a trap, a teardown, `down -v`, `rm`), the reviewer names what
+  selects the target, for example a variable with the name of a project, and what happens
+  when it is empty or names something that belongs to somebody else. A reviewer who is asked about correctness only can read past it.
 - **Name the commit to test, and ask for it in the result.** The reviewer makes a new
   worktree of its own at that commit and runs the code from there. The report holds the
   output of `git rev-parse HEAD` and the path of the code that each test script imported,
@@ -77,6 +81,22 @@ design question.
 - **A verifier that failed refuted nothing.** When every verifier of a finding ended
   with an error or at a rate limit, the finding is unknown and gets a new check. Log
   how many findings had no working verifier.
+
+### A brief for a literal reader
+
+A text that agents follow gets one reader without your context before it goes out. Give
+the reader the text, the repository and its tests, and nothing about what you meant.
+Ask for these five points:
+
+- each place where a reader who takes every word literally does the wrong thing or
+  cannot go on;
+- each command, compared with the script or program that it calls: does the option
+  exist, is the exit code the one that the text names? The reader runs what changes
+  nothing, in a scratch copy;
+- each statement that another place in the repository contradicts;
+- each place where a step can harm a running system or leave personal data behind;
+- for each change that the reader proposes, whether a test of the repository forbids
+  the new wording.
 
 ## What an agent changes in the repository
 
