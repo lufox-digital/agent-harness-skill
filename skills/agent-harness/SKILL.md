@@ -143,3 +143,10 @@ See `references/maturity-levels.md` for the full breakdown.
 - `references/enforcement-mechanisms.md` -- 12-mechanism table (CI, hooks, protection, drift, shipped checkpoints)
 - `references/skill-integration-map.md` -- Skill routing map + integration contracts with companion skills
 - `references/delegated-work.md` -- Briefs for subagents, items of a running Workflow, questions to a project's owner
+
+## Recovery and change review
+
+For interrupted work or a managed update, follow [execution state](references/execution-state.md).
+Run preflight.py before project commands. Use execution-state.py and
+harness-snapshot.py (shared execution.py) for private records. Use
+select-reviews.py for change routing and managed.py for template previews.

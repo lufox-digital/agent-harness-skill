@@ -1,0 +1,386 @@
+#!/usr/bin/env -S uv run --script
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Exercise recovery locally. Set LUFOX_SKILL_ROOT to include the five integration fixtures."""
+
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("LUFOX_SKILL_ROOT", HERE.parent))
+SCRIPTS = HERE / "skills/agent-harness/scripts"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV["PYTHONDONTWRITEBYTECODE"] = "1"
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.state = self.root / "state.json"
+        self.git("init", "-q")
+        self.base = self.commit("policy", "original")
+
+    def git(self, *args):
+        return (
+            subprocess.check_output(
+                [
+                    "git",
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    *args,
+                ],
+                cwd=self.repo,
+                env=ENV,
+            )
+            .decode()
+            .strip()
+        )
+
+    def commit(self, name, value):
+        (self.repo / name).write_text(value)
+        self.git("add", name)
+        self.git("commit", "-qm", "fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def call(self, script, *args, ok=True):
+        result = subprocess.run(
+            [sys.executable, str(script), *args],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            env=ENV,
+            check=False,
+        )
+        self.assertEqual(result.returncode == 0, ok, result.stderr + result.stdout)
+        return json.loads(result.stdout) if result.stdout else None
+
+    def event(self, command, *args, ok=True):
+        common = ["--environment", "local-wsl", "--repository", "demo"]
+        if command == "init":
+            common += ["--task", "T1", "--objective", "test", "--decision", "D1"]
+        if command != "resume":
+            common += ["--stage", "test", "--next", "review"]
+        return self.call(
+            SCRIPTS / "execution-state.py", command, self.state, *common, *args, ok=ok
+        )
+
+
+class JournalTests(Fixture):
+    def test_recovery(self):
+        self.event("init")
+        op = ["--operation", "publish", "--kind", "operation.started", "--destructive"]
+        self.event("transition", *op)
+        self.assertEqual(self.event("resume")["incomplete"], ["publish"])
+        self.event(
+            "transition",
+            "--kind",
+            "operation.completed",
+            "--operation",
+            "publish",
+            "--result",
+            "successful",
+        )
+        before = self.state.read_bytes()
+        self.event("transition", *op, ok=False)
+        self.assertEqual(before, self.state.read_bytes())
+        self.commit("README", "changed")
+        self.assertTrue(self.event("resume")["recheck"])
+        self.assertGreater(
+            self.event("transition", "--recovered")["seconds"]["unknown"], 0
+        )
+        self.call(SCRIPTS / "execution-state.py", "validate", self.state)
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+
+    def test_preflight(self):
+        requirements = self.root / "requirements"
+        requirements.write_text(
+            json.dumps(
+                {
+                    "execution_environment": {"allowed": ["local-wsl"]},
+                    "cloud_execution": "prohibited",
+                    "powershell": "prohibited",
+                    "shell": "pwsh",
+                }
+            )
+        )
+        report = self.call(SCRIPTS / "preflight.py", requirements, "cloud", ok=False)
+        self.assertIn("shell", report["missing"])
+        self.assertIn("cloud_execution", report["missing"])
+        self.assertTrue(
+            self.call(SCRIPTS / "execution.py", "verify-observability", self.root)[
+                "private_storage"
+            ]
+        )
+
+    def test_review_gate(self):
+        head = self.commit("ext_tables.sql", "change")
+        output = self.root / "verified"
+        cli = [
+            SCRIPTS / "select-reviews.py",
+            self.base,
+            "--enforce",
+            "--verification",
+            output,
+        ]
+        for rev in (self.base, head):
+            output.write_text(
+                json.dumps(
+                    {
+                        "head": rev,
+                        "results": [
+                            {"review": review, "status": "pass"}
+                            for review in ("migration", "schema-compatibility")
+                        ],
+                    }
+                )
+            )
+            self.call(*cli, ok=rev == head)
+        (self.repo / "ext_tables.sql").write_text("dirty")
+        self.call(*cli, ok=False)
+
+    def test_snapshot(self):
+        script = SCRIPTS / "harness-snapshot.py"
+        self.commit("AGENTS.md", "old")
+        a = self.call(script, "--tool", "git", "--tool", "php")
+        self.assertEqual(a, self.call(script, "--tool", "php", "--tool", "git"))
+        self.commit("AGENTS.md", "new")
+        self.assertNotEqual(
+            a["harness"], self.call(script, "--tool", "git", "--tool", "php")["harness"]
+        )
+        self.call(script, "--settings", '{"token":"private"}', ok=False)
+
+    def test_template(self):
+        base, local, new = [self.root / x for x in ("base", "local", "new")]
+        for f, v in zip((base, local, new), ("a", "c", "b"), strict=True):
+            f.write_text(v)
+        script = SCRIPTS / "managed.py"
+        record = self.root / "record"
+        record.write_text(
+            json.dumps(
+                self.call(script, base, local, "--template", "a", "--version", "1")
+            )
+        )
+        args = [base, local, "--record", record, "--new", new]
+        self.assertEqual(self.call(script, *args, ok=False)["status"], "conflict")
+        new.write_text("a")
+        self.assertEqual(self.call(script, *args)["status"], "override")
+        self.assertEqual(local.read_text(), "c")
+
+
+def skill(name, script):
+    repo = "it-maintenance" if name == "netresearch-maintenance" else name
+    return ROOT / (repo + "-skill") / "skills" / name / "scripts" / script
+
+
+@unittest.skipUnless(os.environ.get("LUFOX_SKILL_ROOT"), "requires sibling skills")
+class Integration(Fixture):
+    def metrics(self):
+        log = self.root / "synthetic.jsonl"
+        log.write_text('{"type":"user","timestamp":"2026-01-01T00:00:00Z"}\n')
+        return self.call(
+            skill("retro", "collect-session-metrics.py"),
+            "--transcript-file",
+            log,
+            "--execution-state",
+            self.state,
+        )["execution"]
+
+    def test_interrupted_pr(self):
+        self.event("init")
+        self.event("transition", "--mode", "interrupted")
+        head = self.commit("review", "fixed")
+        self.assertEqual(self.event("resume")["record"]["decisions"], ["D1"])
+        rows = self.root / "findings"
+        rows.write_text(
+            json.dumps(
+                [
+                    {
+                        "id": "f",
+                        "source": "review",
+                        "root_cause": "logic",
+                        "evidence": "test",
+                        "revision": self.base,
+                        "verdict": "confirmed",
+                        "disposition": "fixed",
+                        "reason": "test passes",
+                        "verified_revision": self.base,
+                        "resolution_revision": self.base,
+                    }
+                ]
+            )
+        )
+        self.assertTrue(
+            self.call(skill("github-project", "findings.py"), rows, head, ok=False)[0][
+                "open"
+            ]
+        )
+        self.event("transition", "--recovered")
+        self.assertGreater(self.metrics()["seconds"]["unknown"], 0)
+
+    def graph(self):
+        source = self.root / "rules.json"
+        source.write_text(
+            json.dumps(
+                [
+                    {"id": "ADR", "type": "adr"},
+                    {
+                        "id": "HTTP",
+                        "type": "rule",
+                        "derived_from": ["ADR"],
+                        "implemented_by": ["php-modernization"],
+                    },
+                    {"id": "php-modernization", "type": "skill"},
+                ]
+            )
+        )
+        args = [skill("agent-rules", "graph.py"), self.root / "db"]
+        self.call(*args, "build", source)
+        return args
+
+    def test_php(self):
+        self.assertIn(
+            "php-modernization", self.call(*self.graph(), "why", "HTTP")["nodes"]
+        )
+        self.event("init")
+        self.commit("composer.json", '{"require":{"php":"^8.3"}}')
+        profile = self.call(
+            Path(os.environ["LUFOX_SPECIALISTS"])
+            / "php-modernization/scripts/introspect.py"
+        )
+        self.assertEqual(profile["php_version_constraint"], "^8.3")
+        for _ in range(2):
+            self.event(
+                "transition",
+                "--signal",
+                "check",
+                "--key",
+                "php-lint",
+                "--result",
+                "successful",
+            )
+        self.assertEqual(self.metrics()["investigate"]["repeated-check"], 1)
+
+    def test_typo3(self):
+        (self.repo / "Classes").mkdir()
+        self.commit("Classes/Example.php", "<?php exec_SELECTquery();")
+        scan = (
+            Path(os.environ["LUFOX_SPECIALISTS"])
+            / "typo3-extension-upgrade/scripts/scan-deprecations.sh"
+        )
+        self.assertIn(
+            "exec_SELECTquery",
+            subprocess.check_output(
+                ["bash", str(scan), str(self.repo)], env=ENV, text=True
+            ),
+        )
+        self.commit("ext_tables.sql", "CREATE TABLE demo (uid int);")
+        reviews = self.call(SCRIPTS / "select-reviews.py", self.base, ok=False)
+        self.assertIn("migration", [r["review"] for r in reviews])
+        policy = self.root / "fleet.json"
+        policy.write_text(
+            json.dumps(
+                {
+                    "templates": {},
+                    "checkpoints": ["migration"],
+                    "references": [],
+                    "skills": {},
+                    "conventions": {},
+                }
+            )
+        )
+        result = self.call(
+            skill("netresearch-maintenance", "harness-report.py"), policy, self.repo
+        )
+        self.assertIn(["missing-checkpoint", "migration"], result[0]["findings"])
+
+    def test_improvement(self):
+        fixture = runpy.run_path(
+            str(ROOT / "skill-repo-skill/tests/agent-evidence.py")
+        )["EvidenceTests"]()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        tested = self.commit("skill", "new")
+        suite = fixture.root / "suite.json"
+        suite.write_text(json.dumps(fixture.suite_fixture(self.base, tested)))
+        cli = skill("retro", "improvement.py")
+        for state in ("observed", "triaged", "proposed", "validating"):
+            self.call(cli, self.state, state, "observation", "--id", "IMP")
+        args = [
+            "--repo",
+            self.repo,
+            "--suite",
+            suite,
+            "--validator",
+            skill("skill-repo", "validate-agent-evidence.py"),
+        ]
+        self.call(cli, self.state, "validated", "test", *args)
+        self.commit("skill", "stale")
+        self.call(cli, self.state, "integrated", "merge", *args, ok=False)
+        head = self.commit("skill", "new")
+        self.call(cli, self.state, "integrated", "merge", *args)
+        self.call(cli, self.state, "observing", "follow-up")
+        outcome = self.root / "outcome"
+        for state in ("effective", "inconclusive"):
+            outcome.write_text(
+                json.dumps(
+                    {
+                        "candidate": "IMP",
+                        "head": head,
+                        "at": time.time(),
+                        "measurement": "no data",
+                        "opportunities": [],
+                        "result": state,
+                    }
+                )
+            )
+            self.call(
+                cli,
+                self.state,
+                state,
+                "study",
+                "--outcome",
+                outcome,
+                ok=state == "inconclusive",
+            )
+
+    def test_architecture(self):
+        self.assertIn("HTTP", self.call(*self.graph(), "impact", "ADR")["nodes"])
+        self.commit("HttpClient.php", "<?php")
+        self.assertEqual(
+            self.call(
+                SCRIPTS / "select-reviews.py", self.base, "--available", "http-policy"
+            )[0]["review"],
+            "http-policy",
+        )
+        self.call(
+            skill("retro", "improvement.py"),
+            self.state,
+            "observed",
+            "ADR",
+            "--id",
+            "HTTP",
+        )
+        self.assertEqual(json.loads(self.state.read_text())["status"], "observed")
+
+
+if __name__ == "__main__":
+    unittest.main()

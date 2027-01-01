@@ -1,0 +1,462 @@
+#!/usr/bin/env -S uv run --script
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Private execution journal and reproducible local harness fingerprints."""
+
+import argparse
+import fcntl
+import hashlib
+import itertools
+import json
+import math
+import os
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def snapshot(args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], env=env).decode().strip()
+
+    allowed = {
+        "model",
+        "effort",
+        "agent",
+        "version",
+        "provider",
+        "provider_version",
+        "policy_id",
+        "skills",
+    }
+    if (
+        not isinstance(args.settings, dict)
+        or set(args.settings) - allowed
+        or any(
+            not isinstance(v, str) or not re.fullmatch(r"[a-zA-Z0-9._:@+-]{1,120}", v)
+            for v in args.settings.values()
+        )
+    ):
+        raise ValueError("use only public configuration identifiers")
+    args.settings = {key: args.settings.get(key) for key in allowed}
+    inputs = {}
+    versions = {}
+    for skill in args.skill:
+        manifest = json.loads((skill / "plugin.json").read_text())
+        name = manifest["name"]
+        if name in versions:
+            raise ValueError("duplicate skill")
+        versions[name] = manifest["version"]
+        args.input.extend([skill / "plugin.json", skill / "skills"])
+    for path in [
+        *args.input,
+        *[
+            p
+            for p in map(Path, ["AGENTS.md", "CLAUDE.md", ".harness/checkpoints.yml"])
+            if p.is_file()
+        ],
+    ]:
+        paths = sorted(path.rglob("*")) if path.is_dir() else [path]
+        for file in paths:
+            if file.is_symlink():
+                raise ValueError("use resolved input paths")
+            if (
+                not file.is_dir()
+                and ".git" not in file.parts
+                and "__pycache__" not in file.parts
+            ):
+                inputs[str(file)] = digest(file.read_bytes())
+    data = {
+        "inputs": inputs,
+        "versions": versions,
+        "platform": platform.system(),
+        "kernel": platform.release(),
+        "python": platform.python_version(),
+        "tools": {name: bool(shutil.which(name)) for name in sorted(set(args.tool))},
+        "capabilities": {k: None for k in args.unknown},
+        "settings": args.settings,
+    }
+    return dict(
+        schema_version=1,
+        head=git("rev-parse", "HEAD"),
+        dirty=bool(git("status", "--porcelain")),
+        harness=digest(json.dumps(data, sort_keys=True).encode()),
+        **data,
+    )
+
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(json.dumps(data, sort_keys=True).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def diff(a, b):
+    return {
+        k: [a.get(k), b.get(k)]
+        for k in sorted(a.keys() | b.keys())
+        if a.get(k) != b.get(k)
+    }
+
+
+def totals(events):
+    stages = {}
+    result = {"active": 0, "interrupted": 0, "unknown": 0}
+    for prev, event in itertools.pairwise(events):
+        delta = event["at"] - prev["at"]
+        if delta < 0:
+            raise ValueError("clock moved backwards")
+        label = prev["mode"]
+        if event["recovered"]:
+            label = "unknown"
+        if label == "active":
+            stages[prev["stage"]] = stages.get(prev["stage"], 0) + delta
+        result[label] = result.get(label, 0) + delta
+    return {
+        "stages": stages,
+        "seconds": result,
+        "wall": events[-1]["at"] - events[0]["at"],
+        "open": events[-1]["mode"] != "done",
+    }
+
+
+def journal(args, now):
+    path = args.state
+    if path.resolve().is_relative_to(Path.cwd().resolve()) or any(
+        (parent / ".git").is_file() or (parent / ".git" / "HEAD").exists()
+        for parent in path.resolve().parents
+    ):
+        raise ValueError("private state must be outside project")
+    if path.is_symlink():
+        raise ValueError("invalid state path")
+    with os.fdopen(
+        os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600),
+        "r+",
+    ) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "init":
+            if path.exists():
+                raise ValueError("task already exists")
+            data: dict[str, Any] = {
+                "schema_version": 1,
+                "constraints": args.constraint,
+                "operations": {},
+                "task": args.task,
+                "objective": args.objective,
+                "required_environment": args.environment,
+                "repository": args.repository,
+                "events": [],
+                "decisions": [],
+                "completed": [],
+                "pending": [],
+                "blocked": [],
+            }
+        else:
+            if path.stat().st_mode & 0o077:
+                raise ValueError("state must be private")
+            data = read(path)
+            validate(data)
+            if args.command == "validate":
+                return {"valid": True}
+            if args.command == "status":
+                return data
+            last = data["events"][-1]
+            if args.command == "metrics":
+                return totals(data["events"])
+            if last["mode"] == "done":
+                raise ValueError("closed task")
+        current = snapshot(args)
+        if (
+            args.environment != data["required_environment"]
+            or args.repository != data["repository"]
+        ):
+            raise ValueError("wrong environment or repository")
+        change = diff(data.get("snapshot", current), current)
+        if args.command == "resume":
+            return {
+                "incomplete": [
+                    k
+                    for k, v in data["operations"].items()
+                    if v["status"] == "incomplete"
+                ],
+                "record": data,
+                "changes": change,
+                "recheck": bool(change or current["dirty"]),
+                "authorization": "verify externally",
+            }
+        kind = args.kind
+        if args.command == "init":
+            kind = "task.started"
+        elif args.recovered:
+            kind = "execution.resumed"
+        elif args.mode == "done":
+            kind = "task.completed"
+        elif args.mode.startswith("wait-"):
+            kind = "wait.started"
+        elif args.mode == "interrupted":
+            kind = "execution.interrupted"
+        elif last["mode"].startswith("wait-") and not args.operation:
+            kind = "wait.completed"
+        if args.operation:
+            if kind not in ("operation.started", "operation.completed"):
+                raise ValueError("invalid operation event")
+            previous = data["operations"].get(args.operation, {})
+            if kind == "operation.started":
+                if (
+                    previous.get("status") == "incomplete"
+                    or previous.get("destructive")
+                    or (args.destructive and previous)
+                ):
+                    raise ValueError("operation already started or protected")
+                data["operations"][args.operation] = {
+                    "status": "incomplete",
+                    "destructive": args.destructive,
+                }
+            else:
+                if previous.get("status") != "incomplete" or not args.result:
+                    raise ValueError("missing start or result")
+                previous["status"] = args.result
+        elif kind.startswith("operation."):
+            raise ValueError("operation ID required")
+        if args.mode == "done" and any(
+            v["status"] != "successful" for v in data["operations"].values()
+        ):
+            raise ValueError("unverified operations")
+        if change or current["dirty"]:
+            data["completed"] = []
+        for key in ["completed", "pending", "blocked"]:
+            if getattr(args, key) is not None:
+                data[key] = getattr(args, key)
+        data["decisions"].extend(args.decision)
+        if args.mode == "done" and (data["pending"] or data["blocked"]):
+            raise ValueError("unfinished work")
+        data["snapshot"] = current
+        data["next_action"] = args.next
+        data["events"].append(
+            {
+                "kind": kind,
+                "operation": args.operation,
+                "destructive": args.destructive,
+                "result": args.result,
+                "signal": args.signal,
+                "key": args.key,
+                "output_bytes": args.output_bytes,
+                "at": now,
+                "stage": args.stage,
+                "mode": args.mode,
+                "recovered": args.recovered,
+                "head": current["head"],
+                "harness": current["harness"],
+                "observed_environment": args.environment,
+            }
+        )
+        result = totals(data["events"])
+        validate(data)
+        save(path, data)
+        return result
+
+
+def validate(data):
+    if (
+        data["schema_version"] != 1
+        or not data["events"]
+        or data["events"][0]["kind"] != "task.started"
+    ):
+        raise ValueError("invalid state")
+    for field in (
+        "task",
+        "objective",
+        "required_environment",
+        "repository",
+        "next_action",
+    ):
+        if not isinstance(data[field], str) or not data[field].strip():
+            raise ValueError(field)
+    for field in ("constraints", "decisions", "blocked", "pending", "completed"):
+        if not isinstance(data[field], list) or not all(
+            isinstance(item, str) for item in data[field]
+        ):
+            raise ValueError(field)
+    for event in data["events"]:
+        if (
+            not math.isfinite(event["at"])
+            or event["at"] < 0
+            or type(event["recovered"]) is not bool
+            or event["observed_environment"] != data["required_environment"]
+            or not event["head"]
+            or event["mode"] not in MODES
+            or event["kind"] not in KINDS
+            or not event["stage"]
+            or not re.fullmatch("[0-9a-f]{64}", event["harness"])
+        ):
+            raise ValueError("invalid event")
+    operations = {}
+    for event in data["events"]:
+        op = event.get("operation")
+        if event["kind"] == "operation.started":
+            if (
+                not op
+                or operations.get(op, {}).get("destructive")
+                or operations.get(op, {}).get("status") == "incomplete"
+            ):
+                raise ValueError("invalid operation history")
+            operations[op] = {
+                "destructive": event["destructive"],
+                "status": "incomplete",
+            }
+        elif event["kind"] == "operation.completed":
+            if operations.get(op, {}).get("status") != "incomplete" or event[
+                "result"
+            ] not in ("failed", "successful", "blocked"):
+                raise ValueError("invalid operation completion")
+            operations[op]["status"] = event["result"]
+    if (
+        operations != data["operations"]
+        or data["snapshot"]["harness"] != data["events"][-1]["harness"]
+    ):
+        raise ValueError("inconsistent journal")
+    totals(data["events"])
+
+
+MODES = [
+    "active",
+    "wait-ci",
+    "wait-permission",
+    "wait-user",
+    "wait-other",
+    "wait-infrastructure",
+    "interrupted",
+    "done",
+]
+KINDS = [
+    "task.started",
+    "stage.started",
+    "stage.completed",
+    "wait.started",
+    "wait.completed",
+    "execution.interrupted",
+    "execution.resumed",
+    "task.completed",
+    "operation.started",
+    "operation.completed",
+]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subs = parser.add_subparsers(dest="command", required=True)
+    for name in (
+        "snapshot",
+        "init",
+        "transition",
+        "resume",
+        "status",
+        "validate",
+        "metrics",
+        "verify-observability",
+        "diff",
+    ):
+        p = subs.add_parser(name)
+        if name == "diff":
+            p.add_argument("files", type=Path, nargs=2)
+            continue
+        if name != "snapshot":
+            p.add_argument("state", type=Path)
+        if name in ("status", "validate", "metrics", "verify-observability"):
+            continue
+        p.add_argument("--skill", type=Path, action="append", default=[])
+        p.add_argument("--input", type=Path, action="append", default=[])
+        p.add_argument("--unknown", action="append", default=[])
+        p.add_argument("--tool", action="append", default=[])
+        p.add_argument("--settings", type=json.loads, default={})
+        if name == "snapshot":
+            continue
+        for key in ["repository", "environment"]:
+            p.add_argument("--" + key, required=True)
+        if name == "resume":
+            continue
+        if name == "init":
+            p.add_argument("--constraint", action="append", default=[])
+            p.add_argument("--task", required=True)
+            p.add_argument("--objective", required=True)
+        else:
+            p.add_argument("--recovered", action="store_true")
+        p.set_defaults(recovered=False)
+        p.add_argument("--operation")
+        p.add_argument(
+            "--kind",
+            choices=[
+                "stage.started",
+                "stage.completed",
+                "operation.started",
+                "operation.completed",
+            ],
+            default="stage.started",
+        )
+        p.add_argument("--destructive", action="store_true")
+        p.add_argument("--result", choices=["successful", "failed", "blocked"])
+        p.add_argument(
+            "--signal",
+            choices=[
+                "read",
+                "query",
+                "check",
+                "reload",
+                "delegate",
+                "authorize",
+                "discover",
+                "retry",
+                "human",
+                "accept",
+                "verify",
+            ],
+        )
+        p.add_argument("--key")
+        p.add_argument("--output-bytes", type=int)
+        p.add_argument("--mode", choices=MODES, default="active")
+        for key in ["completed", "pending", "blocked"]:
+            p.add_argument("--" + key, nargs="*")
+        p.add_argument("--decision", action="append", default=[])
+        for key in ["stage", "next"]:
+            p.add_argument("--" + key, required=True)
+    args = parser.parse_args()
+    if args.command == "diff":
+        return diff(*map(read, args.files))
+    if args.command == "snapshot":
+        return snapshot(args)
+    if args.command == "verify-observability":
+        with tempfile.TemporaryDirectory(dir=args.state) as d:
+            path = Path(d) / "probe"
+            save(path, {"schema_version": 1})
+            if read(path) != {"schema_version": 1} or path.stat().st_mode & 0o077:
+                raise ValueError("private storage unavailable")
+            return {"private_storage": True}
+    return journal(args, time.time())
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(main(), sort_keys=True))
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(str(exc))

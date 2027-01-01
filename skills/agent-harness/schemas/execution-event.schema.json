@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "execution-event",
+  "type": "object",
+  "required": [
+    "kind",
+    "at",
+    "mode",
+    "stage",
+    "head",
+    "harness",
+    "observed_environment",
+    "recovered"
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "task.started",
+        "stage.started",
+        "stage.completed",
+        "wait.started",
+        "wait.completed",
+        "execution.interrupted",
+        "execution.resumed",
+        "task.completed",
+        "operation.started",
+        "operation.completed"
+      ]
+    },
+    "at": {
+      "type": "number",
+      "minimum": 0
+    },
+    "mode": {
+      "enum": [
+        "active",
+        "wait-ci",
+        "wait-permission",
+        "wait-user",
+        "wait-other",
+        "wait-infrastructure",
+        "interrupted",
+        "done"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "head": {
+      "type": "string",
+      "minLength": 1
+    },
+    "harness": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "observed_environment": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recovered": {
+      "type": "boolean"
+    }
+  }
+}
