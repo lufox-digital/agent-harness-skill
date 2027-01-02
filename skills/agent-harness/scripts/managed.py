@@ -30,7 +30,15 @@ def reconcile(base, local, new, record):
     if sha(base) == sha(new):
         return "override", local.read_bytes()
     proc = subprocess.run(
-        ["git", "merge-file", "-p", "--", str(local), str(base), str(new)],
+        [
+            "git",
+            "merge-file",
+            "-p",
+            "--",
+            str(local.resolve()),
+            str(base.resolve()),
+            str(new.resolve()),
+        ],
         capture_output=True,
         check=False,
         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -50,6 +58,13 @@ if __name__ == "__main__":
     p.add_argument("--new", type=Path)
     p.add_argument("--output", type=Path)
     args = p.parse_args()
+    for path in (args.local, args.base, args.new, args.record, args.output):
+        if path is not None and (
+            path.is_symlink()
+            or not path.resolve().is_relative_to(Path.cwd())
+            or ".git" in path.resolve().relative_to(Path.cwd()).parts
+        ):
+            p.error("template files must be inside the working directory outside .git")
     if not args.record:
         if not args.template or not args.version:
             p.error("provide template and source version")

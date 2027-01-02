@@ -12,6 +12,7 @@ Set AH to the absolute scripts directory of the trusted skill.
 PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system '>=3.11')
 umask 077
 dir=$(mktemp -d)
+export LUFOX_STATE_DIR="$dir"
 state=$dir/session.json
 common=(--repository example/demo --environment local-wsl)
 "$PY" "$AH/execution-state.py" verify-observability "$dir"
@@ -78,6 +79,7 @@ The results file has the full head and results such as
 A dirty checkout, missing reviewer result or stale HEAD blocks mandatory
 reviews. Keep existing require_pass checks in force.
 
+Keep managed files and template inputs under the working directory, outside Git metadata.
 Record a generated file with `managed.py BASE LOCAL --template index --version
 1.0`. Keep that JSON object under managed_files in .harness/inventory.json.
 Keep the original template available by version. Use `managed.py BASE LOCAL

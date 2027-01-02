@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parents[1]
 ROOT = Path(os.environ.get("LUFOX_SKILL_ROOT", HERE.parent))
 SCRIPTS = HERE / "skills/agent-harness/scripts"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV["LUFOX_SKILL_REPO"] = str(ROOT / "skill-repo-skill")
 ENV["PYTHONDONTWRITEBYTECODE"] = "1"
 
 
@@ -31,6 +32,7 @@ class Fixture(unittest.TestCase):
         self.root = Path(tmp.name)
         self.repo = self.root / "repo"
         self.repo.mkdir()
+        self.env = dict(ENV, LUFOX_STATE_DIR=str(self.root))
         self.state = self.root / "state.json"
         self.git("init", "-q")
         self.base = self.commit("policy", "original")
@@ -67,7 +69,7 @@ class Fixture(unittest.TestCase):
             cwd=self.repo,
             capture_output=True,
             text=True,
-            env=ENV,
+            env=self.env,
             check=False,
         )
         self.assertEqual(result.returncode == 0, ok, result.stderr + result.stdout)
@@ -122,6 +124,22 @@ class JournalTests(Fixture):
             list(executor.map(update, range(6)))
         decisions = self.event("resume")["record"]["decisions"]
         self.assertEqual(sorted(decisions), ["0", "1", "2", "3", "4", "5", "D1"])
+
+    def test_private_boundary(self):
+        outside = self.root.parent / "outside.json"
+        self.call(SCRIPTS / "execution-state.py", "status", outside, ok=False)
+        self.assertFalse((outside.parent / "outside.json.lock").exists())
+        self.event("init")
+        self.call(
+            SCRIPTS / "managed.py",
+            self.state,
+            "../other",
+            "--template",
+            "a",
+            "--version",
+            "1",
+            ok=False,
+        )
 
     def test_preflight(self):
         requirements = self.root / "requirements"
@@ -182,11 +200,11 @@ class JournalTests(Fixture):
         self.call(script, "--settings", '{"token":"private"}', ok=False)
 
     def test_template(self):
-        base, local, new = [self.root / x for x in ("base", "local", "new")]
+        base, local, new = [self.repo / x for x in ("base", "local", "new")]
         for f, v in zip((base, local, new), ("a", "c", "b"), strict=True):
             f.write_text(v)
         script = SCRIPTS / "managed.py"
-        record = self.root / "record"
+        record = self.repo / "record"
         record.write_text(
             json.dumps(
                 self.call(script, base, local, "--template", "a", "--version", "1")
@@ -222,7 +240,7 @@ class Integration(Fixture):
         self.event("transition", "--mode", "interrupted")
         head = self.commit("review", "fixed")
         self.assertEqual(self.event("resume")["record"]["decisions"], ["D1"])
-        rows = self.root / "findings"
+        rows = self.repo / "findings"
         rows.write_text(
             json.dumps(
                 [
@@ -265,7 +283,8 @@ class Integration(Fixture):
                 ]
             )
         )
-        args = [skill("agent-rules", "graph.py"), self.root / "db"]
+        (self.repo / ".git/info/exclude").write_text("graph.sqlite\n")
+        args = [skill("agent-rules", "graph.py"), self.repo / "graph.sqlite"]
         self.call(*args, "build", source)
         return args
 
@@ -342,8 +361,6 @@ class Integration(Fixture):
             self.repo,
             "--suite",
             suite,
-            "--validator",
-            skill("skill-repo", "validate-agent-evidence.py"),
         ]
         self.call(cli, self.state, "validated", "test", *args)
         self.commit("skill", "stale")

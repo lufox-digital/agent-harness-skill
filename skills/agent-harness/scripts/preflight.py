@@ -15,15 +15,13 @@ from pathlib import Path
 
 
 def check(req, environment):
-    actual = (
-        "local-wsl"
-        if platform.system() == "Linux"
+    actual = "cloud" if environment == "cloud" else "unknown"
+    if (
+        environment == "local-wsl"
+        and platform.system() == "Linux"
         and "microsoft" in platform.release().lower()
-        and environment == "local-wsl"
-        else environment
-        if environment in ("cloud", "unknown")
-        else "unknown"
-    )
+    ):
+        actual = "local-wsl"
     allowed = req["execution_environment"]["allowed"]
     missing = [tool for tool in req.get("tools", []) if not shutil.which(tool)]
     if actual == "unknown" or actual not in allowed:
@@ -56,8 +54,8 @@ def check(req, environment):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
-    parser.add_argument("head", metavar="environment")
+    parser.add_argument("environment")
     args = parser.parse_args()
-    result = check(json.loads(args.input.read_text()), args.head)
+    result = check(json.loads(args.input.read_text()), args.environment)
     print(json.dumps(result))
     raise SystemExit(0 if result["compliant"] else 2)
