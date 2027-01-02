@@ -329,9 +329,15 @@ class JournalTests(Fixture):
         local.write_bytes(b"a")
         new.write_bytes(b"a\n")
         self.assertTrue(self.call(script, *args)["diff"])
-        new.write_bytes("café".encode())
-        self.env.update(LC_ALL="C", PYTHONUTF8="0")
-        self.assertTrue(self.call(script, *args)["diff"])
+        for file in (base, local):
+            file.write_bytes("café".encode())
+        record.write_text(
+            json.dumps(
+                self.call(script, base, local, "--template", "a", "--version", "1")
+            )
+        )
+        self.env.update(LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+        self.assertIn("-café", self.call(script, *args)["diff"])
 
 
 def skill(name, script):
