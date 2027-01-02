@@ -112,6 +112,26 @@ class JournalTests(Fixture):
         self.call(SCRIPTS / "execution-state.py", "validate", self.state)
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
 
+    def test_verified_resolution(self):
+        self.event("init")
+        start = [
+            "--operation",
+            "publish",
+            "--kind",
+            "operation.started",
+            "--destructive",
+        ]
+        finish = ["--operation", "publish", "--kind", "operation.completed", "--result"]
+        self.event("transition", *start)
+        self.event("transition", *finish, "blocked")
+        self.event("transition", *start, ok=False)
+        self.event("transition", *finish, "successful", ok=False)
+        self.event(
+            "transition", *finish, "successful", "--verification-ref", "external-42"
+        )
+        self.event("transition", *start, ok=False)
+        self.event("transition", "--mode", "done")
+
     def test_concurrent_writers(self):
         from concurrent.futures import ThreadPoolExecutor
 
@@ -161,6 +181,76 @@ class JournalTests(Fixture):
                 "private_storage"
             ]
         )
+
+    def test_native(self):
+        from unittest.mock import patch
+
+        check = runpy.run_path(str(SCRIPTS / "preflight.py"))["check"]
+        req = {
+            "execution_environment": {"allowed": ["local-linux"]},
+            "cloud_execution": "prohibited",
+            "powershell": "prohibited",
+        }
+        with (
+            patch("platform.system", return_value="Linux"),
+            patch("platform.release", return_value="6.8"),
+        ):
+            for shell in ("fish", "dash", "/bin/bash"):
+                self.assertTrue(
+                    check(dict(req, shell=shell), "local-linux")["compliant"]
+                )
+            self.assertFalse(
+                check(dict(req, shell=r"C:\bin\PowerShell.EXE"), "local-linux")[
+                    "compliant"
+                ]
+            )
+            for bad in (
+                {"execution_environment": {"allowed": "not-cloud"}},
+                {"cloud_execution": "prohibted"},
+                {"powershell": "typo"},
+                {"tools": "git"},
+            ):
+                self.assertFalse(
+                    check(dict(req, shell="bash") | bad, "local-linux")["compliant"]
+                )
+        self.assertFalse(
+            check({"execution_environment": {"allowed": "not-cloud"}}, "cloud")[
+                "compliant"
+            ]
+        )
+
+    def test_runner_gate(self):
+        (self.repo / "migrations").mkdir()
+        head = self.commit("migrations/demo.sql", "schema")
+        policy = self.root / "policy"
+        policy.write_text('{"review_rules":[]}')
+        output = self.root / "results"
+        self.env.update(
+            UV_CACHE_DIR=str(self.root / "uv-cache"),
+            HARNESS_REVIEW_POLICY=str(policy),
+            HARNESS_REVIEW_BASE=self.base,
+            HARNESS_REVIEW_RESULTS=str(output),
+        )
+        good = [
+            {"review": r, "status": "pass"}
+            for r in ("migration", "schema-compatibility")
+        ]
+        for rows, expected in (
+            ([], 2),
+            (good, 0),
+            (good + [{"review": "migration", "status": "fail"}], 2),
+        ):
+            output.write_text(json.dumps({"head": head, "results": rows}))
+            result = subprocess.run(
+                ["bash", SCRIPTS / "run-shipped-checkpoints.sh"],
+                env=self.env,
+                cwd=self.repo,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, expected, result.stderr + result.stdout)
+            self.assertIn("migration", result.stdout, result.stderr)
 
     def test_review_gate(self):
         head = self.commit("ext_tables.sql", "change")
@@ -233,6 +323,12 @@ class JournalTests(Fixture):
         new.write_text("a")
         self.assertEqual(self.call(script, *args)["status"], "override")
         self.assertEqual(local.read_text(), "c")
+        local.write_bytes(b"a")
+        new.write_bytes(b"a\n")
+        self.assertTrue(self.call(script, *args)["diff"])
+        new.write_bytes("café".encode())
+        self.env.update(LC_ALL="C", PYTHONUTF8="0")
+        self.assertTrue(self.call(script, *args)["diff"])
 
 
 def skill(name, script):

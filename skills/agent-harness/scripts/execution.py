@@ -333,22 +333,40 @@ def update_operation(data, args, kind):
         return
     if kind not in (OPERATION_STARTED, OPERATION_COMPLETED):
         raise ValueError("invalid operation event")
-    previous = data["operations"].get(args.operation, {})
+    apply_operation(data["operations"], args.operation, kind, vars(args))
+
+
+def apply_operation(operations, op, kind, event):
+    previous = operations.get(op, {})
+    if not op:
+        raise ValueError("operation ID required")
     if kind == OPERATION_STARTED:
         if (
             previous.get("status") == "incomplete"
             or previous.get("destructive")
-            or (args.destructive and previous)
+            or (event["destructive"] and previous)
         ):
             raise ValueError("operation already started or protected")
-        data["operations"][args.operation] = {
-            "status": "incomplete",
-            "destructive": args.destructive,
-        }
-    else:
-        if previous.get("status") != "incomplete" or not args.result:
-            raise ValueError("missing start or result")
-        previous["status"] = args.result
+        operations[op] = {"status": "incomplete", "destructive": event["destructive"]}
+        return
+    if event["result"] not in ("failed", "successful", "blocked"):
+        raise ValueError("missing result")
+    if previous.get("status") != "incomplete" and not verified_resolution(
+        previous, event
+    ):
+        raise ValueError("missing start or verified resolution")
+    previous["status"] = event["result"]
+
+
+def verified_resolution(previous, event):
+    ref = event.get("verification_ref")
+    return (
+        previous.get("destructive")
+        and previous.get("status") in ("failed", "blocked")
+        and event["result"] == "successful"
+        and isinstance(ref, str)
+        and bool(ref.strip())
+    )
 
 
 def append_event(data, args, current, change, kind, now, path):
@@ -370,6 +388,7 @@ def append_event(data, args, current, change, kind, now, path):
         {
             "kind": kind,
             "operation": args.operation,
+            "verification_ref": args.verification_ref,
             "destructive": args.destructive,
             "result": args.result,
             "signal": args.signal,
@@ -410,23 +429,8 @@ def validate_operations(data):
     operations = {}
     for event in data["events"]:
         op = event.get("operation")
-        if event["kind"] == OPERATION_STARTED:
-            if (
-                not op
-                or operations.get(op, {}).get("destructive")
-                or operations.get(op, {}).get("status") == "incomplete"
-            ):
-                raise ValueError("invalid operation history")
-            operations[op] = {
-                "destructive": event["destructive"],
-                "status": "incomplete",
-            }
-        elif event["kind"] == OPERATION_COMPLETED:
-            if operations.get(op, {}).get("status") != "incomplete" or event[
-                "result"
-            ] not in ("failed", "successful", "blocked"):
-                raise ValueError("invalid operation completion")
-            operations[op]["status"] = event["result"]
+        if event["kind"] in (OPERATION_STARTED, OPERATION_COMPLETED):
+            apply_operation(operations, op, event["kind"], event)
     if (
         operations != data["operations"]
         or data["snapshot"]["harness"] != data["events"][-1]["harness"]
@@ -460,6 +464,7 @@ def configure(p, name):
     else:
         p.add_argument("--recovered", action="store_true")
     p.set_defaults(recovered=False)
+    p.add_argument("--verification-ref")
     p.add_argument("--operation")
     p.add_argument(
         "--kind",

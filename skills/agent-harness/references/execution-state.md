@@ -36,6 +36,9 @@ identifier to `preflight.py requirements.json local-wsl`. An example follows.
  "network":{"policy":"project-defined"},"exceptions":[]}
 ```
 
+Use local-linux for native Linux, local-wsl for WSL or cloud for a hosted runner.
+Declare allowed environments as a nonempty array. Use allowed or prohibited
+for cloud_execution and powershell. Supply a shell name or executable path.
 Read the requirements file from LUFOX_STATE_DIR or the current directory when unset.
 Supply observed shell and location from the host. A WSL kernel alone cannot
 prove locality. Exit 2 blocks work, lists missing tools and allowed environments.
@@ -57,6 +60,10 @@ operation.started --operation ID` and mark destructive starts with
 `--destructive`. Close with `--kind operation.completed --operation ID
 --result successful` or record failed or blocked. Keep IDs stable. Never
 replay an uncertain or destructive operation. Check its external effect first.
+If a blocked or failed destructive operation is independently confirmed to
+have succeeded, append another operation.completed for the same ID with
+`--result successful --verification-ref EVIDENCE_ID`. Preserve the original
+failure. The host must verify the referenced evidence before recording it.
 No state file grants authority. A crash leaves incomplete IDs visible on
 resume. After an unexpected gap, use `transition --recovered` to charge the
 gap to unknown. For planned pauses use interrupted or a wait mode. Only one

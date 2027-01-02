@@ -99,7 +99,7 @@ if __name__ == "__main__":
             args.base,
             args.local,
             args.new,
-            json.loads(local_path(args.record).read_text()),
+            json.loads(local_path(args.record).read_text(encoding="utf-8")),
         )
         print(
             json.dumps(
@@ -107,8 +107,10 @@ if __name__ == "__main__":
                     "status": status,
                     "diff": list(
                         difflib.unified_diff(
-                            args.local.read_text().splitlines(),
-                            data.decode().splitlines(),
+                            args.local.read_bytes()
+                            .decode("utf-8")
+                            .splitlines(keepends=True),
+                            data.decode("utf-8").splitlines(keepends=True),
                         )
                     ),
                 }

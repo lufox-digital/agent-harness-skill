@@ -59,6 +59,9 @@
       "type": "string",
       "minLength": 1
     },
+    "verification_ref": {
+      "type": ["string", "null"]
+    },
     "recovered": {
       "type": "boolean"
     }

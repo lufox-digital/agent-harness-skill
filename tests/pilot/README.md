@@ -11,15 +11,28 @@ Run from this directory. The private network and temporary data live only for
 this experiment. Stop on failure and confirm removal.
 
 ```bash
-export PILOT_PASSWORD="$(openssl rand -hex 24)"
-export PILOT_SECRET="$(openssl rand -hex 32)"
-export COMPOSE_PROJECT_NAME="pilot-$(openssl rand -hex 6)"
-trap 'docker compose down --volumes' EXIT
-docker compose up -d
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres < compare.sql
+(
+  set -eu
+  PILOT_PASSWORD=$(openssl rand -hex 24)
+  PILOT_SECRET=$(openssl rand -hex 32)
+  COMPOSE_PROJECT_NAME="pilot-$(openssl rand -hex 6)"
+  export PILOT_PASSWORD PILOT_SECRET COMPOSE_PROJECT_NAME
+  trap 'docker compose down --volumes' EXIT
+  docker compose up -d
+  ready=false
+  for attempt in {1..60}; do
+    if docker compose exec -T db psql -U postgres -Atc "SELECT to_regclass('session_attribution_runs') IS NOT NULL" | grep -qx t; then
+      ready=true
+      break
+    fi
+    sleep 1
+  done
+  "$ready" || exit 1
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres < compare.sql
+)
 ```
 
-Wait for application migrations before the query. A local probe from the app
+A local probe from the app
 container returned 200 at / and 401 for a keyless v2 upload. The SQL fixture
 rolled back two attribution runs, one failed, six seconds execution and nine
 elapsed. The synthetic cost totaled USD 0.03. The equivalent retro fixture

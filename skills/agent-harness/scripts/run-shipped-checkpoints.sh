@@ -101,7 +101,7 @@ fi
 if [[ -n "${HARNESS_REVIEW_POLICY-}" ]]; then
     : "${HARNESS_REVIEW_BASE:?review base required}" "${HARNESS_REVIEW_RESULTS:?review results required}"
     review_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    review_python="$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system '>=3.11')"
+    review_python="$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "$review_dir" '>=3.11')" || exit 2
     (cd "$PROJECT_ROOT" && "$review_python" -I -B "$review_dir/select-reviews.py" "$HARNESS_REVIEW_BASE" \
         --enforce --policy "$HARNESS_REVIEW_POLICY" --verification "$HARNESS_REVIEW_RESULTS") || exit 2
 fi

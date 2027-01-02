@@ -14,27 +14,89 @@ import platform
 import shutil
 from pathlib import Path
 
+ENVIRONMENTS = ("cloud", "local-wsl", "local-linux")
+NETWORKS = (
+    "unknown",
+    "project-defined",
+    "disabled",
+    "restricted",
+    "unrestricted",
+    "offline",
+    "allowed",
+    "prohibited",
+)
+
+
+def validate(req):
+    allowed = req["execution_environment"]["allowed"]
+    if (
+        not isinstance(allowed, list)
+        or not allowed
+        or any(item not in ENVIRONMENTS for item in allowed)
+    ):
+        raise ValueError("allowed")
+    for field in ("powershell", "cloud_execution"):
+        if req.get(field, "allowed") not in ("allowed", "prohibited"):
+            raise ValueError(field)
+    tools = req.get("tools", [])
+    if not isinstance(tools, list) or not all(
+        isinstance(t, str) and t.strip() for t in tools
+    ):
+        raise ValueError("tools")
+    network = req.get("network", {})
+    if (
+        not isinstance(network, dict)
+        or network.get("policy", "unknown") not in NETWORKS
+    ):
+        raise ValueError("network")
+    return allowed
+
+
+def observed(environment):
+    if environment == "cloud":
+        return environment
+    if platform.system() == "Linux":
+        kernel = platform.release().lower()
+        local = (
+            "local-wsl" if "microsoft" in kernel or "wsl" in kernel else "local-linux"
+        )
+        if environment == local:
+            return local
+    return "unknown"
+
 
 def check(req, environment):
-    actual = "cloud" if environment == "cloud" else "unknown"
-    if (
-        environment == "local-wsl"
-        and platform.system() == "Linux"
-        and "microsoft" in platform.release().lower()
-    ):
-        actual = "local-wsl"
-    allowed = req["execution_environment"]["allowed"]
+    actual = observed(environment)
+    try:
+        allowed = validate(req)
+    except (ValueError, KeyError, TypeError):
+        return {
+            "compliant": False,
+            "missing": ["invalid requirements"],
+            "observed": actual,
+        }
     missing = [tool for tool in req.get("tools", []) if not shutil.which(tool)]
     if actual == "unknown" or actual not in allowed:
         missing.append("environment")
-    if req.get("cloud_execution") == "prohibited" and actual != "local-wsl":
-        missing.append("cloud_execution")
-    if req.get("powershell") == "prohibited" and req.get("shell") not in (
-        "bash",
-        "sh",
-        "zsh",
+    if req.get("cloud_execution") == "prohibited" and actual not in (
+        "local-wsl",
+        "local-linux",
     ):
-        missing.append("shell")
+        missing.append("cloud_execution")
+    shell = req.get("shell")
+    if req.get("powershell") == "prohibited":
+        name = (
+            shell.replace("\\", "/").split("/")[-1].strip().lower()
+            if isinstance(shell, str)
+            else ""
+        )
+        if not name or name.removesuffix(".exe") in (
+            "pwsh",
+            "powershell",
+            "powershell_ise",
+            "pwsh-preview",
+        ):
+            missing.append("shell")
     network = req.get("network", {}).get("policy", "unknown")
     if (
         network not in ("unknown", "project-defined")

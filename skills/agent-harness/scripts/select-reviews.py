@@ -21,7 +21,7 @@ DEFAULT = [
         "api-compatibility access-control",
     ),
     ("*composer.json *composer.lock", "dependency compatibility"),
-    ("*ext_tables.sql */migrations/*", "schema-compatibility migration"),
+    ("*ext_tables.sql migrations/* */migrations/*", "schema-compatibility migration"),
     ("*tca/*", "integrity permissions"),
     ("*auth* *permission* *iam*", "security"),
     ("*http* *client.php", "http-policy"),
@@ -104,6 +104,7 @@ if __name__ == "__main__":
         p.error("base must be a commit")
     if args.enforce and git("status", "--porcelain"):
         p.error("review enforcement requires a clean checkout")
+    head = git("rev-parse", "HEAD").strip() if args.enforce else None
     paths = (
         git(
             "diff",
@@ -111,7 +112,7 @@ if __name__ == "__main__":
             "--name-only",
             "-z",
             base,
-            *(["HEAD"] if args.enforce else []),
+            *([head] if args.enforce else []),
             "--",
         )
         + git("ls-files", "--others", "--exclude-standard", "-z")
@@ -140,14 +141,17 @@ if __name__ == "__main__":
             )
         )
     if args.enforce:
-        head = git("rev-parse", "HEAD").strip()
         verified = set()
         if args.verification:
             report = trusted_json(args.verification)
-            if report["head"] == head and not git("status", "--porcelain"):
-                verified = {
-                    r["review"] for r in report["results"] if r["status"] == "pass"
+            if report["head"] == head:
+                results = report["results"]
+                passed = {r["review"] for r in results if r["status"] == "pass"}
+                verified = passed - {
+                    r["review"] for r in results if r["status"] != "pass"
                 }
+        if git("status", "--porcelain") or git("rev-parse", "HEAD").strip() != head:
+            p.error("checkout changed during review selection")
         for row in selected:
             row["verified"] = row["review"] in verified
             row["available"] = row["available"] or row["verified"]
