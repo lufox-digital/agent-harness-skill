@@ -102,8 +102,18 @@ if __name__ == "__main__":
     base = bytes.fromhex(args.base).hex()
     if git("cat-file", "-t", base).strip() != "commit":
         p.error("base must be a commit")
+    if args.enforce and git("status", "--porcelain"):
+        p.error("review enforcement requires a clean checkout")
     paths = (
-        git("diff", "--no-renames", "--name-only", "-z", base, "--")
+        git(
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            base,
+            *(["HEAD"] if args.enforce else []),
+            "--",
+        )
         + git("ls-files", "--others", "--exclude-standard", "-z")
     ).split("\0")[:-1]
     rules = [

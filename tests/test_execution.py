@@ -188,6 +188,10 @@ class JournalTests(Fixture):
         (self.repo / "ext_tables.sql").write_text("dirty")
         self.call(*cli, ok=False)
 
+        # A local deletion must not hide a new file from the HEAD review.
+        (self.repo / "ext_tables.sql").unlink()
+        self.call(*cli, ok=False)
+
     def test_skill_tree(self):
         skill_dir = self.root / "plugin"
         files = skill_dir / "skills/example"
