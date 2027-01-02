@@ -27,10 +27,13 @@ ENV["PYTHONDONTWRITEBYTECODE"] = "1"
 
 class Fixture(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        # Keep private records outside the Git repository wrapping TMPDIR in CI.
+        tmp = tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP"))
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.repo = self.root / "repo"
+        checkout = tempfile.TemporaryDirectory()
+        self.addCleanup(checkout.cleanup)
+        self.repo = Path(checkout.name) / "repo"
         self.repo.mkdir()
         self.env = dict(ENV, LUFOX_STATE_DIR=str(self.root))
         self.state = self.root / "state.json"

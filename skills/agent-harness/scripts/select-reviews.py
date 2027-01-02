@@ -92,9 +92,9 @@ if __name__ == "__main__":
     )
     p.add_argument("--enforce", action="store_true")
     args = p.parse_args()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
     def git(*args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         return subprocess.check_output(["git", *args], env=env).decode()
 
     if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", args.base):
