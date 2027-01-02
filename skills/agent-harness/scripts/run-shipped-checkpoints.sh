@@ -63,6 +63,9 @@ project root has that file, the repository declares nothing (exit 0). An empty
 HARNESS_CHECKPOINTS_FILE counts as unset.
 
 Environment:
+  HARNESS_REVIEW_POLICY     absolute path to a trusted review policy (opt-in)
+  HARNESS_REVIEW_BASE       base commit for the change
+  HARNESS_REVIEW_RESULTS    absolute path to trusted results for this HEAD
   HARNESS_CHECKPOINTS_FILE  declaration path (default .harness/checkpoints.yml)
   HARNESS_RUNNER_REPO/_REF  where run-checkpoints.sh comes from
   HARNESS_SKILL_CACHE       directory holding pre-fetched checkouts, named
@@ -93,6 +96,17 @@ PROJECT_ROOT="${1-$PWD}"
 if [[ ! -d "$PROJECT_ROOT" ]]; then
     echo "::error::project root $PROJECT_ROOT is not a directory" >&2
     exit 2
+fi
+
+if [[ -n "${HARNESS_REVIEW_POLICY-}" ]]; then
+    if [[ -z "${HARNESS_REVIEW_BASE-}" || -z "${HARNESS_REVIEW_RESULTS-}" ]]; then
+        echo "::error::HARNESS_REVIEW_BASE and HARNESS_REVIEW_RESULTS are required with HARNESS_REVIEW_POLICY" >&2
+        exit 2
+    fi
+    review_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    review_python="$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "$review_dir" '>=3.11')" || exit 2
+    (cd "$PROJECT_ROOT" && "$review_python" -I -B "$review_dir/select-reviews.py" "$HARNESS_REVIEW_BASE" \
+        --enforce --policy "$HARNESS_REVIEW_POLICY" --verification "$HARNESS_REVIEW_RESULTS") || exit 2
 fi
 
 if [[ -z "$DECL" ]]; then

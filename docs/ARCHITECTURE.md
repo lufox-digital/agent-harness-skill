@@ -3,7 +3,7 @@
 
 # Architecture
 
-agent-harness-skill is an agent skill: Markdown instructions, templates and two shell scripts. It has no server, no build step and no runtime state. The design decisions are recorded as ADRs in `skills/agent-harness/references/adr/`.
+agent-harness-skill ships instructions, templates, shell checks and optional Python tools. An opt-in local journal persists task state across sessions. The design decisions are recorded as ADRs in `skills/agent-harness/references/adr/`.
 
 ## Actors
 
@@ -23,6 +23,8 @@ agent-harness-skill is an agent skill: Markdown instructions, templates and two 
 | Evaluation cases | `skills/agent-harness/evals/` | Text regressions with samples and labelled selection queries; actual tool/outcome evidence requires separate agent runs |
 | Harness verifier | `skills/agent-harness/scripts/verify-harness.sh` | Checks the harness of the repository in the working directory in three levels; output as text, GitHub annotations or GitLab sections |
 | Shipped-checkpoint runner | `skills/agent-harness/scripts/run-shipped-checkpoints.sh` | Runs the checkpoints that `.harness/checkpoints.yml` declares, through the automated-assessment runner |
+| Execution tools | `skills/agent-harness/scripts/*.py` | Check constraints, snapshot inputs, record progress, select required reviews and reconcile templates |
+| Portable records | `skills/agent-harness/schemas/` | Versioned JSON records consumed by retro |
 | Tests | `tests/*.sh` | Execute the two scripts and checkpoints AH-21 and AH-36 against fixture repositories |
 | Package manifests | `plugin.json`, `.claude-plugin/plugin.json`, `composer.json`, `package.json` | Distribution through the Claude Code marketplace, Composer and npm |
 
@@ -33,6 +35,8 @@ The local hooks are those in `.pre-commit-config.yaml`; `.envrc` installs them f
 1. **Verify.** The agent or CI runs `verify-harness.sh` from the root of the checked repository. The script reads local files and `git` history, optionally asks the GitHub API for an organisation PR template (`check_pr_template`), and writes a report to standard output. Exit code 0 means all checks pass, 1 means errors, 2 means warnings only.
 2. **Bootstrap.** The agent copies templates from `skills/agent-harness/templates/` into the user's repository, filling in placeholders such as `{{PROJECT_NAME}}`, and copies `verify-harness.sh` to `scripts/verify-harness.sh`.
 3. **Shipped checkpoints.** In the user's CI, `run-shipped-checkpoints.sh` reads `.harness/checkpoints.yml`, clones each declared skill repository at its `ref` and the automated-assessment runner, runs the runner on each declared `checkpoints.yaml`, and turns the JSON result into an exit code: 1 for a failing checkpoint of severity `error`, 2 for a declaration it cannot resolve, 0 otherwise.
-4. **Release.** A `v*` tag starts `.github/workflows/release.yml`, which calls the release workflow of `netresearch/skill-repo-skill`.
+4. **Recovery.** The host supplies public configuration identifiers and private state paths. The journal stores timestamps, hashes, decisions and pending actions. Restore external authorization and check for revision changes before continuing. Retro reads this state locally.
+5. **Review policy.** When configured, a trusted policy and reviewer report enter the checkpoint runner. The selector checks applicability against the Git change and validates required results against the current clean HEAD.
+6. **Release.** A `v*` tag starts `.github/workflows/release.yml`, which calls the release workflow of `netresearch/skill-repo-skill`.
 
 Security properties and trust boundaries of these flows: [SECURITY-ASSURANCE.md](SECURITY-ASSURANCE.md).

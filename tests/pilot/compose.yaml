@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+networks:
+  default:
+    internal: true
+services:
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    tmpfs:
+      - /var/lib/postgresql
+    environment:
+      POSTGRES_PASSWORD: ${PILOT_PASSWORD:?}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+  app:
+    image: ghcr.io/dataart/artisyn-log-hub:1.7.7@sha256:15b57fc75c484907282e9f500016b8055636168d99141f733cfb45ecb1a0cbbd
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:${PILOT_PASSWORD:?}@db:5432/postgres
+      SESSION_SECRET: ${PILOT_SECRET:?}
+      AUTH_MODE: password
+      PUBLIC_BASE_URL: http://127.0.0.1:3000

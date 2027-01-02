@@ -16,7 +16,9 @@ This document states what a user can expect from this repository in terms of sec
 | Shipped-checkpoint runner | `skills/agent-harness/scripts/run-shipped-checkpoints.sh` | In the user's CI (job from `templates/harness-checkpoints.yml.tmpl` and its GitLab and Forgejo variants) |
 | Repository checks | `tests/*.sh`, `.pre-commit-config.yaml` | In this repository's CI and on contributors' machines |
 
-The skill has no server component, stores no data, and handles no user accounts or credentials of its own.
+The skill runs locally. Only the optional execution journal persists private task data. Use a user-owned directory with mode 0700 outside Git. The writer locks its sibling lock file and atomically replaces the journal with mode 0600. Keep identifiers, diff output and decisions local. Reviewers and operators supply trusted evidence. Results from untrusted pull request code cannot authorize a merge. The journal never executes a stored next action.
+
+The isolated test in `tests/pilot/` uses synthetic records and temporary credentials. No service is required for normal operation.
 
 ## Security requirements
 
@@ -54,7 +56,7 @@ The skill has no server component, stores no data, and handles no user accounts 
 
 - **Least privilege:** workflows declare `permissions: {}` and grant each job only what its reusable workflow needs (`.github/workflows/*.yml`).
 - **Fail closed:** `run-shipped-checkpoints.sh` exits 2 on every declaration it cannot resolve instead of skipping it.
-- **Minimal attack surface:** the skill is mostly static content; the two scripts run only on explicit invocation, and `verify-harness.sh` needs no network access unless the PR-template fallback applies.
+- **Minimal attack surface:** the skill is mostly static content; the tools run only on explicit invocation, and `verify-harness.sh` needs no network access unless the PR-template fallback applies.
 - **Data, not code:** `verify-harness.sh` treats every file it checks as text to match against.
 
 ## What a user cannot expect
