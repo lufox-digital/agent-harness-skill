@@ -255,6 +255,30 @@ class JournalTests(Fixture):
             self.assertEqual(result.returncode, expected, result.stderr + result.stdout)
             self.assertIn("migration", result.stdout, result.stderr)
 
+    def test_empty_entries(self):
+        for field in ("constraint", "decision", "blocked", "pending", "completed"):
+            self.event("init", "--" + field, "", ok=False)
+            self.assertFalse(self.state.exists())
+
+    def test_missing_review_inputs(self):
+        env = dict(
+            self.env,
+            HARNESS_REVIEW_POLICY="policy",
+            HARNESS_REVIEW_RESULTS="report",
+            HARNESS_REVIEW_BASE=self.base,
+        )
+        for key in ("HARNESS_REVIEW_BASE", "HARNESS_REVIEW_RESULTS"):
+            result = subprocess.run(
+                ["bash", SCRIPTS / "run-shipped-checkpoints.sh"],
+                env={k: v for k, v in env.items() if k != key},
+                cwd=self.repo,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(key, result.stderr)
+
     def test_review_gate(self):
         head = self.commit("ext_tables.sql", "change")
         output = self.root / "verified"

@@ -99,7 +99,10 @@ if [[ ! -d "$PROJECT_ROOT" ]]; then
 fi
 
 if [[ -n "${HARNESS_REVIEW_POLICY-}" ]]; then
-    : "${HARNESS_REVIEW_BASE:?review base required}" "${HARNESS_REVIEW_RESULTS:?review results required}"
+    if [[ -z "${HARNESS_REVIEW_BASE-}" || -z "${HARNESS_REVIEW_RESULTS-}" ]]; then
+        echo "::error::HARNESS_REVIEW_BASE and HARNESS_REVIEW_RESULTS are required with HARNESS_REVIEW_POLICY" >&2
+        exit 2
+    fi
     review_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     review_python="$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "$review_dir" '>=3.11')" || exit 2
     (cd "$PROJECT_ROOT" && "$review_python" -I -B "$review_dir/select-reviews.py" "$HARNESS_REVIEW_BASE" \

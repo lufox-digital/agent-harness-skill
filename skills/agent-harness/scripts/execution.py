@@ -238,7 +238,7 @@ def validate(data):
             raise ValueError(field)
     for field in ("constraints", "decisions", "blocked", "pending", "completed"):
         if not isinstance(data[field], list) or not all(
-            isinstance(item, str) for item in data[field]
+            isinstance(item, str) and item.strip() for item in data[field]
         ):
             raise ValueError(field)
     validate_events(data)
