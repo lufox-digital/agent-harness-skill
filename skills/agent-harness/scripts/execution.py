@@ -91,7 +91,13 @@ def save(path, data):
 
 
 def read(path):
-    return json.loads(path.read_text())
+    resolved = path.resolve(strict=True)
+    root = Path(
+        os.environ.get("LUFOX_STATE_DIR", Path.home() / ".local/state/lufox")
+    ).resolve()
+    if not resolved.is_relative_to(root) and not resolved.is_relative_to(Path.cwd()):
+        raise ValueError("use a local snapshot or private record")
+    return json.loads(resolved.read_text())
 
 
 def diff(a, b):
@@ -123,24 +129,29 @@ def totals(events):
     }
 
 
+def new_task(args, path):
+    if path.exists():
+        raise ValueError("task already exists")
+    data: dict[str, Any] = {
+        "schema_version": 1,
+        "constraints": args.constraint,
+        "operations": {},
+        "task": args.task,
+        "objective": args.objective,
+        "required_environment": args.environment,
+        "repository": args.repository,
+        "events": [],
+        "decisions": [],
+        "completed": [],
+        "pending": [],
+        "blocked": [],
+    }
+    return data
+
+
 def advance(args, path, now):
     if args.command == "init":
-        if path.exists():
-            raise ValueError("task already exists")
-        data: dict[str, Any] = {
-            "schema_version": 1,
-            "constraints": args.constraint,
-            "operations": {},
-            "task": args.task,
-            "objective": args.objective,
-            "required_environment": args.environment,
-            "repository": args.repository,
-            "events": [],
-            "decisions": [],
-            "completed": [],
-            "pending": [],
-            "blocked": [],
-        }
+        data = new_task(args, path)
     else:
         if path.stat().st_mode & 0o077:
             raise ValueError("state must be private")
@@ -182,8 +193,8 @@ def journal(args):
     root = Path(
         os.environ.get("LUFOX_STATE_DIR", Path.home() / ".local/state/lufox")
     ).resolve(strict=True)
-    path = args.state
-    if path.resolve().parent != root:
+    path = args.state.resolve()
+    if args.state.is_symlink() or not path.is_relative_to(root) or path.parent != root:
         raise ValueError("use a direct child of the configured state directory")
     if path.resolve().is_relative_to(Path.cwd().resolve()) or any(
         (parent / ".git").is_file() or (parent / ".git" / "HEAD").exists()
@@ -255,6 +266,23 @@ KINDS = [
 ]
 
 
+def add_input(path, inputs):
+    if path.is_symlink() or ".." in path.parts:
+        raise ValueError("resolve input paths first")
+    paths = sorted(path.rglob("*")) if path.is_dir() else [path]
+    for file in paths:
+        if file.is_symlink():
+            raise ValueError("use resolved input paths")
+        if file.is_dir() or ".git" in file.parts or "__pycache__" in file.parts:
+            continue
+        if not file.is_file():
+            raise ValueError("regular files required")
+        resolved = file.resolve(strict=True)
+        if not resolved.is_relative_to(path.resolve()):
+            raise ValueError("input escaped its root")
+        inputs[str(file)] = digest(resolved.read_bytes())
+
+
 def fingerprint_inputs(args):
     inputs = {}
     versions = {}
@@ -273,20 +301,7 @@ def fingerprint_inputs(args):
             if p.is_file()
         ],
     ]:
-        if path.is_symlink() or ".." in path.parts:
-            raise ValueError("resolve input paths first")
-        paths = sorted(path.rglob("*")) if path.is_dir() else [path]
-        for file in paths:
-            if file.is_symlink():
-                raise ValueError("use resolved input paths")
-            if (
-                not file.is_dir()
-                and ".git" not in file.parts
-                and "__pycache__" not in file.parts
-            ):
-                if not file.is_file():
-                    raise ValueError("regular files required")
-                inputs[str(file)] = digest(file.read_bytes())
+        add_input(path, inputs)
     return inputs, versions
 
 
@@ -308,27 +323,28 @@ def event_kind(args, last):
 
 
 def update_operation(data, args, kind):
-    if args.operation:
-        if kind not in (OPERATION_STARTED, OPERATION_COMPLETED):
-            raise ValueError("invalid operation event")
-        previous = data["operations"].get(args.operation, {})
-        if kind == OPERATION_STARTED:
-            if (
-                previous.get("status") == "incomplete"
-                or previous.get("destructive")
-                or (args.destructive and previous)
-            ):
-                raise ValueError("operation already started or protected")
-            data["operations"][args.operation] = {
-                "status": "incomplete",
-                "destructive": args.destructive,
-            }
-        else:
-            if previous.get("status") != "incomplete" or not args.result:
-                raise ValueError("missing start or result")
-            previous["status"] = args.result
-    elif kind.startswith("operation."):
-        raise ValueError("operation ID required")
+    if not args.operation:
+        if kind.startswith("operation."):
+            raise ValueError("operation ID required")
+        return
+    if kind not in (OPERATION_STARTED, OPERATION_COMPLETED):
+        raise ValueError("invalid operation event")
+    previous = data["operations"].get(args.operation, {})
+    if kind == OPERATION_STARTED:
+        if (
+            previous.get("status") == "incomplete"
+            or previous.get("destructive")
+            or (args.destructive and previous)
+        ):
+            raise ValueError("operation already started or protected")
+        data["operations"][args.operation] = {
+            "status": "incomplete",
+            "destructive": args.destructive,
+        }
+    else:
+        if previous.get("status") != "incomplete" or not args.result:
+            raise ValueError("missing start or result")
+        previous["status"] = args.result
 
 
 def append_event(data, args, current, change, kind, now, path):
@@ -504,7 +520,10 @@ def main():
         with tempfile.TemporaryDirectory(dir=args.state) as d:
             path = Path(d) / "probe"
             save(path, {"schema_version": 1})
-            if read(path) != {"schema_version": 1} or path.stat().st_mode & 0o077:
+            if (
+                json.loads(path.read_text()) != {"schema_version": 1}
+                or path.stat().st_mode & 0o077
+            ):
                 raise ValueError("private storage unavailable")
             return {"private_storage": True}
     return journal(args)

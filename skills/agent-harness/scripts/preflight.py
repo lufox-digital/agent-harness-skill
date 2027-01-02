@@ -9,6 +9,7 @@
 
 import argparse
 import json
+import os
 import platform
 import shutil
 from pathlib import Path
@@ -56,6 +57,11 @@ if __name__ == "__main__":
     parser.add_argument("input", type=Path)
     parser.add_argument("environment")
     args = parser.parse_args()
-    result = check(json.loads(args.input.read_text()), args.environment)
+    source = args.input.resolve(strict=True)
+    if not source.is_relative_to(
+        Path(os.environ.get("LUFOX_STATE_DIR", Path.cwd())).resolve()
+    ):
+        parser.error("supply a trusted requirements file")
+    result = check(json.loads(source.read_text()), args.environment)
     print(json.dumps(result))
     raise SystemExit(0 if result["compliant"] else 2)

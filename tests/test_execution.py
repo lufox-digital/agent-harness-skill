@@ -188,6 +188,20 @@ class JournalTests(Fixture):
         (self.repo / "ext_tables.sql").write_text("dirty")
         self.call(*cli, ok=False)
 
+    def test_skill_tree(self):
+        skill_dir = self.root / "plugin"
+        files = skill_dir / "skills/example"
+        files.mkdir(parents=True)
+        (skill_dir / "plugin.json").write_text('{"name":"example","version":"1"}')
+        script = SCRIPTS / "harness-snapshot.py"
+        (files / "SKILL.md").write_text("first")
+        first = self.call(script, "--skill", skill_dir)
+        self.assertEqual(first["versions"], {"example": "1"})
+        (files / "SKILL.md").write_text("second")
+        self.assertNotEqual(
+            first["harness"], self.call(script, "--skill", skill_dir)["harness"]
+        )
+
     def test_snapshot(self):
         script = SCRIPTS / "harness-snapshot.py"
         self.commit("AGENTS.md", "old")

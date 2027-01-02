@@ -11,6 +11,7 @@ import argparse
 import fnmatch
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -69,6 +70,18 @@ def select(paths, rules, available):
     return selected
 
 
+def trusted_json(path):
+    root = Path(
+        os.environ.get("LUFOX_STATE_DIR", Path.home() / ".local/state/lufox")
+    ).resolve()
+    source = path.resolve(strict=True)
+    if not source.is_relative_to(root) or source.is_relative_to(Path.cwd()):
+        raise ValueError(
+            "keep trusted review inputs in the private directory outside the checkout"
+        )
+    return json.loads(source.read_text())
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("base")
@@ -84,9 +97,11 @@ if __name__ == "__main__":
     def git(*args):
         return subprocess.check_output(["git", *args], env=env).decode()
 
-    base = git(
-        "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}"
-    ).strip()
+    if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", args.base):
+        p.error("provide a full base commit")
+    base = bytes.fromhex(args.base).hex()
+    if git("cat-file", "-t", base).strip() != "commit":
+        p.error("base must be a commit")
     paths = (
         git("diff", "--no-renames", "--name-only", "-z", base, "--")
         + git("ls-files", "--others", "--exclude-standard", "-z")
@@ -101,7 +116,7 @@ if __name__ == "__main__":
         for g, r in DEFAULT
     ]
     if args.policy:
-        rules.extend(json.loads(args.policy.read_text())["review_rules"])
+        rules.extend(trusted_json(args.policy)["review_rules"])
     selected = select(paths, rules, args.available)
     uncovered = sorted(
         set(paths) - {path for item in selected for path in item["paths"]}
@@ -118,7 +133,7 @@ if __name__ == "__main__":
         head = git("rev-parse", "HEAD").strip()
         verified = set()
         if args.verification:
-            report = json.loads(args.verification.read_text())
+            report = trusted_json(args.verification)
             if report["head"] == head and not git("status", "--porcelain"):
                 verified = {
                     r["review"] for r in report["results"] if r["status"] == "pass"

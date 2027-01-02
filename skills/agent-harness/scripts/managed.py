@@ -16,12 +16,26 @@ import subprocess
 from pathlib import Path
 
 
+def local_path(path):
+    resolved = path.resolve()
+    if (
+        not resolved.is_relative_to(Path.cwd())
+        or path.is_symlink()
+        or ".git" in resolved.relative_to(Path.cwd()).parts
+    ):
+        raise ValueError("use working directory outside .git")
+    return resolved
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def reconcile(base, local, new, record):
-    if sha(base) != record["original_hash"] or str(local) != record["path"]:
+    if (
+        sha(base) != record["original_hash"]
+        or str(local.relative_to(Path.cwd())) != record["path"]
+    ):
         raise ValueError("provenance mismatch")
     if sha(local) == sha(new):
         return "current", local.read_bytes()
@@ -58,20 +72,21 @@ if __name__ == "__main__":
     p.add_argument("--new", type=Path)
     p.add_argument("--output", type=Path)
     args = p.parse_args()
-    for path in (args.local, args.base, args.new, args.record, args.output):
-        if path is not None and (
-            path.is_symlink()
-            or not path.resolve().is_relative_to(Path.cwd())
-            or ".git" in path.resolve().relative_to(Path.cwd()).parts
-        ):
-            p.error("template files must be inside the working directory outside .git")
+    args.local = local_path(args.local)
+    args.base = local_path(args.base)
+    if args.new:
+        args.new = local_path(args.new)
+    if args.record:
+        args.record = local_path(args.record)
+    if args.output:
+        args.output = local_path(args.output)
     if not args.record:
         if not args.template or not args.version:
             p.error("provide template and source version")
         print(
             json.dumps(
                 {
-                    "path": str(args.local),
+                    "path": str(args.local.relative_to(Path.cwd())),
                     "template": args.template,
                     "source_version": args.version,
                     "original_hash": sha(args.base),

@@ -36,6 +36,7 @@ identifier to `preflight.py requirements.json local-wsl`. An example follows.
  "network":{"policy":"project-defined"},"exceptions":[]}
 ```
 
+Read the requirements file from LUFOX_STATE_DIR or the current directory when unset.
 Supply observed shell and location from the host. A WSL kernel alone cannot
 prove locality. Exit 2 blocks work, lists missing tools and allowed environments.
 Use a listed environment or resolve the constraint. Record existing exceptions
@@ -73,7 +74,7 @@ optional boolean mandatory. Unknown files require manual triage. Check for
 semantic changes outside path patterns with the domain specialist. Availability
 only describes routing. To enforce results, provide the checkpoint runner with
 HARNESS_REVIEW_POLICY, HARNESS_REVIEW_BASE and HARNESS_REVIEW_RESULTS from
-trusted CI. Use absolute paths outside the checkout for policy and evidence.
+trusted CI. Use a full base commit ID and absolute paths inside LUFOX_STATE_DIR outside the checkout for policy and evidence.
 The results file has the full head and results such as
 `{"head":"…","results":[{"review":"migration","status":"pass"}]}`.
 A dirty checkout, missing reviewer result or stale HEAD blocks mandatory
