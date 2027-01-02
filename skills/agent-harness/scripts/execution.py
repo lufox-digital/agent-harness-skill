@@ -167,6 +167,10 @@ def advance(args, path, now):
         if last["mode"] == "done":
             raise ValueError("closed task")
 
+    return apply_command(data, args, path, now)
+
+
+def apply_command(data, args, path, now):
     current = snapshot(args)
     if (
         args.environment != data["required_environment"]

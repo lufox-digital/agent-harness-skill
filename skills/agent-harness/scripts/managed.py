@@ -76,8 +76,6 @@ if __name__ == "__main__":
     args.base = local_path(args.base)
     if args.new:
         args.new = local_path(args.new)
-    if args.record:
-        args.record = local_path(args.record)
     if args.output:
         args.output = local_path(args.output)
     if not args.record:
@@ -98,7 +96,10 @@ if __name__ == "__main__":
         if not args.new:
             p.error("--new required")
         status, data = reconcile(
-            args.base, args.local, args.new, json.loads(args.record.read_text())
+            args.base,
+            args.local,
+            args.new,
+            json.loads(local_path(args.record).read_text()),
         )
         print(
             json.dumps(
